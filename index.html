@@ -6201,6 +6201,9 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
       <option value="and_ret">Em andamento com frete retorno</option>
       <option value="sem_pa">Concluídas sem frete PA</option>
     </select></div>
+    <div class="f-group"><span class="f-label">Pagamento</span><select class="f-select" id="kb-pgto" onchange="renderKanban()" title="Situação do pagamento do frete retorno / terceirizado da viagem">
+      <option value="">Todos</option><option value="Pago">Pagos</option><option value="Parcial">Parciais (pago em parte)</option><option value="SemPgto">Pendentes (nada pago)</option><option value="Pendente">A receber (pendentes + parciais)</option>
+    </select></div>
     <div class="f-sep"></div>
     <button class="btn-reset" onclick="resetKbFilters()"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2A5 5 0 102 10"/><polyline points="10,2 10,5 7,5"/></svg>Limpar</button>
     <!-- Ferramentas de manutenção/limpeza de duplicatas — reativadas em 10/09
@@ -9542,6 +9545,7 @@ function renderKanban(){
   const kSit = g('kb-situacao') ? g('kb-situacao').value : '';
   const kSemPA = kSit==='sem_pa';
   const kAnd = kSit==='and' || kSit==='and_ret';
+  const kPg = g('kb-pgto') ? g('kb-pgto').value : '';
   // Concluídas: respeita o filtro de mês (reflete o desempenho do período analisado).
   // Se o filtro estiver em "Todos" (km vazio), usa o mês atual como padrão — mostrar
   // as 1000+ concluídas históricas de uma vez não é útil nem foi o comportamento
@@ -9555,6 +9559,7 @@ function renderKanban(){
     if(r._excluida)return; // soft delete — nunca aparece no Kanban, só na auditoria
     if(kc&&r.categoria!==kc)return;
     if(kp&&r.placa!==kp)return;
+    if(kPg && !pgtoFiltroOk(viagemStatusPagamento(r).status, kPg)) return;
     let s=tripStatus(r);
     // Pendências anteriores a 01/07/2026: tratadas como encerradas nesta tela (histórico
     // já fechado), para não poluir "Em Andamento"/"Incompletas" com lixo antigo. Isso
@@ -9590,6 +9595,12 @@ function renderKanban(){
   if(sumBar&&tot>0){
     const v=cols.verde.length,am=cols.amarelo.length,vm=cols.vermelho.length;
     sumBar.innerHTML=`<span style="color:#166534;font-weight:700">✅ ${v} concluída${v!==1?'s':''}</span><span style="color:#92400e;font-weight:700">⏳ ${am} em andamento</span><span style="color:#991b1b;font-weight:700">🔴 ${vm} incompleta${vm!==1?'s':''}</span><span style="margin-left:auto;color:#888">Total: ${tot} viagens</span>`;
+  }
+  // (30/11) Com filtro de pagamento ativo: totais devido / recebido / saldo das viagens mostradas.
+  if(sumBar && kPg){
+    var _pg={devido:0,recebido:0,saldo:0}; ['verde','amarelo','vermelho'].forEach(function(c){ cols[c].forEach(function(x){ var p2=viagemStatusPagamento(x); _pg.devido+=p2.devido; _pg.recebido+=p2.recebido; _pg.saldo+=p2.saldo; }); });
+    if(tot===0) sumBar.innerHTML='';
+    sumBar.innerHTML += '<span style="color:var(--gd);font-weight:700">💰 Frete a receber: '+R(_pg.devido)+' · recebido '+R(_pg.recebido)+' · <span style="color:'+(_pg.saldo>0.005?'#991b1b':'#166534')+'">saldo '+R(_pg.saldo)+'</span></span>';
   }
   // (03/11) Pendências que pedem ação: pernas de retorno abertas e concluídas sem frete PA.
   if(sumBar){
@@ -9742,6 +9753,9 @@ function renderKanbanCard(r, col){
         +(r.is_terceiro ? '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:9px;background:#ede9fe;color:#5b21b6">🚚 TERCEIRIZADO</span>' : '')
         +(pendPernas.length ? '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:9px;background:#fee2e2;color:#991b1b" title="Frete retorno pendente de fechamento">🔶 RETORNO PENDENTE</span>' : '')
         +(semPA ? '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:9px;background:#fee2e2;color:#991b1b" title="Concluída sem valor do frete de PA">💲 SEM FRETE PA</span>' : '')
+        +(function(){ var p2=viagemStatusPagamento(r); if(p2.status==='sem') return '';
+            var c={pago:['#dcfce7','#166534','💰 PAGO'],parcial:['#fef3c7','#92400e','💰 PARCIAL'],pendente:['#fee2e2','#991b1b','💰 A RECEBER']}[p2.status];
+            return '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:9px;background:'+c[0]+';color:'+c[1]+'" title="Frete a receber '+R(p2.devido)+' · recebido '+R(p2.recebido)+' · saldo '+R(p2.saldo)+'">'+c[2]+'</span>'; })()
       +'</div>'
       +'<span class="kc-status-pill kc-pill-'+col+'">'
         +(col==='verde'?'✅ Concluída':col==='amarelo'?'🚚 Em trânsito':'⚠️ Incompleta')
@@ -10683,7 +10697,7 @@ const resetFilters=()=>{
   updatePlacaOptions(''); // reset placa options to all
   renderAll();
 };
-const resetKbFilters=()=>{['kb-mes','kb-cat','kb-placa'].forEach(id=>g(id).value='');if(g('kb-situacao'))g('kb-situacao').value='';renderKanban();};
+const resetKbFilters=()=>{['kb-mes','kb-cat','kb-placa'].forEach(id=>g(id).value='');if(g('kb-situacao'))g('kb-situacao').value='';if(g('kb-pgto'))g('kb-pgto').value='';renderKanban();};
 // ── Debounce: evita múltiplas renderizações em sequência ────
 var _renderAllTimer = null;
 // ── Performance Operacional de Viagens ──────────────────────
@@ -14409,6 +14423,54 @@ function legRecebido(r){
   return Math.max(0, Math.min(t, rec));
 }
 function legSaldo(r){ return Math.max(0, (parseFloat(r.vl_total)||0) - legRecebido(r)); }
+// ══ (30/11) SITUAÇÃO DE PAGAMENTO — FONTE ÚNICA ══════════════════════════════
+// Calculada sempre dos MESMOS campos que Contas a Receber e o painel Financeiro já
+// usam (pernas de fretes_retorno[], campos consolidados do registro legado e, na
+// Frota Terceirizada, ft_valor/ft_vl_pago/ft_pgto) — nada é gravado à parte. Assim
+// o filtro do Kanban, a Consulta de Fretes Retorno e os totais a receber mostram
+// sempre a mesma coisa, e mudam sozinhos quando um pagamento é lançado ou editado.
+//   pago     → recebido ≥ total devido
+//   parcial  → recebeu parte (adiantamento, complemento…) e ainda há saldo
+//   pendente → nada recebido
+//   sem      → viagem sem frete a receber (só entrega PA, Coleta MP gerencial…)
+function pgtoStatusValores(total, recebido){
+  total=parseFloat(total)||0; recebido=Math.max(0,parseFloat(recebido)||0);
+  var st = total<=0.005 ? 'sem' : (recebido>=total-0.005 ? 'pago' : (recebido>0.005 ? 'parcial' : 'pendente'));
+  return {status:st, devido:total, recebido:Math.min(recebido,total), saldo:Math.max(0,total-recebido)};
+}
+function viagemItensPagamento(r){
+  var it=[];
+  if(!r || r._excluida) return it;
+  if(r.is_terceiro){
+    var t=parseFloat(r.ft_valor)||0;
+    if(t>0) it.push({tipo:'Terceirizado', total:t, recebido: r.ft_pgto==='pago' ? t : Math.min(t, parseFloat(r.ft_vl_pago)||0)});
+    return it;
+  }
+  if(Array.isArray(r.fretes_retorno) && r.fretes_retorno.length){
+    r.fretes_retorno.forEach(function(p){
+      if(!p || p.tipo==='MP' || pernaSemValorAberta(p)) return;
+      var t=parseFloat(p.vl_total)||0; if(t>0) it.push({tipo:p.tipo||'', total:t, recebido:legRecebido(p)});
+    });
+  } else if(r.retorno==='Sim' && r.tipo_ret && r.tipo_ret!=='MP'){
+    var t2=parseFloat(r.vl_total)||0; if(t2>0) it.push({tipo:r.tipo_ret, total:t2, recebido:legRecebido(r)});
+  }
+  return it;
+}
+function viagemStatusPagamento(r){
+  var it=viagemItensPagamento(r);
+  var tot=it.reduce(function(a,x){return a+x.total;},0), rec=it.reduce(function(a,x){return a+x.recebido;},0);
+  var o=pgtoStatusValores(tot, rec); o.itens=it; return o;
+}
+// Mesmo critério de filtro em todas as telas.
+//  '' Todos · 'Pago' · 'Parcial' · 'SemPgto' (nada pago) · 'Pendente' (a receber = sem pagamento + parcial)
+function pgtoFiltroOk(status, filtro){
+  if(!filtro) return true;
+  if(filtro==='Pago') return status==='pago';
+  if(filtro==='Parcial') return status==='parcial';
+  if(filtro==='SemPgto') return status==='pendente';
+  if(filtro==='Pendente') return status==='pendente' || status==='parcial';
+  return true;
+}
 function freteStatusConsolidado(pernas){
   var ps=pernas||[];
   if(ps.length && ps.every(function(p){return p.pagamento==='Pago';})) return 'Pago';
@@ -21295,8 +21357,8 @@ function recRender(){
     if(ate&&d&&d>ate) return false;
     if(placaF&&r.placa!==placaF) return false;
     if(catF&&r.categoria!==catF) return false;
-    if(stF==='Pago'&&r.pagamento!=='Pago') return false;
-    if(stF==='Pendente'&&r.pagamento==='Pago') return false;
+    // (30/11) Situação calculada pelos valores (total × recebido), a mesma do Kanban.
+    if(stF && !pgtoFiltroOk(pgtoStatusValores(r.vl_total, legRecebido(r)).status, stF)) return false;
     if(contaF==='__sem__'&&String(r.conta||'').trim()) return false;
     if(contaF&&contaF!=='__sem__'&&String(r.conta||'').trim()!==contaF) return false;
     return true;
@@ -32537,8 +32599,10 @@ function ftlImpRenderLog(){
         <span style="font-size:11px;font-weight:700;color:var(--txl)">PAGAMENTO:</span>
         <select id="rec-status" onchange="recRender()" style="font-size:11px;padding:5px 8px;border:1px solid var(--gb);border-radius:6px">
           <option value="">Todos</option>
-          <option value="Pago">Pago</option>
-          <option value="Pendente">Pendente</option>
+          <option value="Pago">Pagos</option>
+          <option value="Parcial">Parciais (pago em parte)</option>
+          <option value="SemPgto">Pendentes (nada pago)</option>
+          <option value="Pendente">A receber (pendentes + parciais)</option>
         </select>
       </div>
       <button onclick="recClearFilter()" style="padding:5px 12px;background:var(--wh);border:1px solid var(--gb);border-radius:6px;cursor:pointer;font-size:11px;color:var(--txl)">↺ Limpar</button>
@@ -39172,6 +39236,7 @@ var AUTH_PROFILES = {
 var AUTH_USERS = [
   {email:'ndourado@grupoambaramaral.com.br',    hash:'',profile:'admin',    name:'N. Dourado',   firstAccess:true},
   {email:'vinicius.a@grupoambaramaral.com.br',  hash:'',profile:'admin',    name:'Vinicius A.',  firstAccess:true},
+  {email:'fsales@grupoambaramaral.com.br',      hash:'',profile:'admin',    name:'F. Sales',     firstAccess:true},   // (30/11) acesso total
   {email:'rastreamento.raguife@grupoambaramaral.com.br', hash:'',profile:'transportes', name:'Rastreamento', firstAccess:true},
   {email:'vpinheiro@grupoambaramaral.com.br', hash:'',profile:'transportes', name:'V. Pinheiro', firstAccess:true},
   {email:'mizidoro@grupoambaramaral.com.br',    hash:'',profile:'frota-manut', name:'M. Izidoro', firstAccess:true},
