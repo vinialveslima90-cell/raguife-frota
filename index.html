@@ -34401,6 +34401,8 @@ function mntImportar(input){
           if(logEl){ logEl.style.color='#991b1b'; logEl.innerHTML='⚠️ O PDF foi lido mas retornou texto vazio ou muito curto ('+(txt?txt.length:0)+' caracteres). O parser não consegue extrair dados assim — confira se o PDF não é uma imagem escaneada, ou tente reabrir a página com internet ativa.'; }
         } else if(achouZero){
           if(logEl){ logEl.style.color='#b45309'; logEl.innerHTML='⚠️ PDF lido ('+txt.length+' caracteres extraídos), mas nenhum registro foi reconhecido nesse layout. O leiaute deste PDF pode ser diferente do esperado — '+res.msg; }
+        } else if(res.erro){
+          if(logEl){ logEl.style.color='#991b1b'; logEl.innerHTML=res.msg; }
         } else {
           if(logEl){ logEl.style.color='#166534'; logEl.innerHTML='✅ '+res.msg+tagMes; }
         }
@@ -34421,92 +34423,163 @@ function mntImportar(input){
 // ══ (03/11) Leitura do PDF "Custos de Manutenção" (por equipamento) ═══════════
 // Retorna {linhas:[{placa, meses[12], total}], falhas:[placas], conferencia:html}.
 function mntLerPdfEquipamentos(txt){
-  var limpo = String(txt||'')
-    .replace(/P[áa]gina\s+\d+\s+de\s+\d+/gi, ' ')
-    .replace(/Plataforma\s+NR\s+Group\s*-\s*Gest[ãa]o\s+de\s+Frotas/gi, ' ')
-    .replace(/Equipame\s*nto\s+Jan\s+Fev\s+Mar\s+Abr\s+Mai\s+Jun\s+Jul\s+Ago\s+Set\s+Out\s+Nov\s+Dez\s+Total/gi, ' ');
+  // (03/12) LEITOR v3 — tolerante às variações de layout do PDF do NR Group:
+  //  · cabeçalho repetido em cada página escrito de formas diferentes ("Equipame nto",
+  //    "Equipam ento"…) — é trocado por um marcador de quebra de página;
+  //  · valor quebrado na mesma linha ("R$ 1.920, 00", "R$ 100.420 ,93");
+  //  · linha que atravessa a página: os pedaços (centavos, "0,00") vêm depois do
+  //    cabeçalho seguinte, na mesma ordem dos valores incompletos;
+  //  · PLACA CORTADA ("BWN8E3 8", "EBW2C8 5"): o último caractere vem separado —
+  //    antes a linha inteira era ignorada sem aviso;
+  //  · linha sem placa identificável → "SEM PLACA" (o valor nunca é descartado).
+  // Cada linha é conferida (Jan..Dez = Total da linha) e o conjunto é conferido com o
+  // TOTAL GERAL do PDF, mês a mês. O resultado diz se pode ser gravado (ok).
+  var t = String(txt||'');
+  var mAno = t.match(/Ano:\s*(\d{4})/); var ano = mAno ? mAno[1] : '';
+  var mEq = t.match(/Total\s+Equipamentos:\s*(\d+)/i); var qtdResumo = mEq ? parseInt(mEq[1],10) : null;
+  var RE_HDR = /Equip[a-z\s]{0,12}?nto\s+Jan\s+Fev\s+Mar\s+Abr\s+Mai\s+Jun\s+Jul\s+Ago\s+Set\s+Out\s+Nov\s+Dez\s+Total/gi;
+  // Tudo antes do primeiro cabeçalho é o resumo do relatório (não são linhas de custo).
+  var h1 = t.search(RE_HDR); if(h1>0) t = t.slice(h1);
+  t = t.replace(RE_HDR, ' §PB§ ')
+       .replace(/P[áa]gina\s+\d+\s+de\s+\d+/gi, ' ')
+       .replace(/Plataforma\s+NR\s+Group\s*-\s*Gest[ãa]o\s+de\s+Frotas/gi, ' ');
   var toks = [];
-  limpo.split(/\s+/).forEach(function(t){
-    if(!t) return;
-    if(t.indexOf('R$')===0 && t.length>2){ toks.push('R$'); toks.push(t.slice(2)); }
-    else toks.push(t);
+  t.split(/\s+/).forEach(function(x){
+    if(!x) return;
+    if(x.indexOf('R$')===0 && x.length>2){ toks.push('R$'); toks.push(x.slice(2)); } else toks.push(x);
   });
-  var RE_PLACA = /^[A-Z]{2,3}[0-9][A-Z0-9][0-9]{2}$/;
+  var RE_PLACA = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
   var completo = function(v){ return /^\d{1,3}(\.\d{3})*,\d{2}$/.test(v) || /^\d+,\d{2}$/.test(v); };
-  var pedaco   = function(t){ return /^[\d.,]+$/.test(t); };
+  var pedaco   = function(x){ return /^[\d.,]{1,9}$/.test(x); };
   var prefixoOk= function(v){ return /^\d[\d.]*(,\d{0,2})?$/.test(v); };
   var num      = function(v){ return parseFloat(v.replace(/\./g,'').replace(',','.')); };
+  // Lê 13 valores (Jan..Dez + Total) a partir de toks[j]==='R$'. Retorna {fim, vals} ou null.
   function lerLinha(j){
-    var vals = [], pend = [];
-    while(vals.length<13){
-      if(toks[j]!=='R$') return null;
-      var v = toks[j+1]; j += 2;
-      if(v==null || !pedaco(v)) return null;
-      var k = vals.length; vals.push(v);
-      if(completo(v)) continue;
-      if(pend.length){ pend.push(k); continue; }       // já há centavos pendentes: vêm depois, em ordem
-      while(!completo(vals[k]) && j<toks.length && toks[j]!=='R$' && pedaco(toks[j]) && prefixoOk(vals[k]+toks[j])){ vals[k] += toks[j]; j++; }
-      if(!completo(vals[k])) pend.push(k);
+    var vals=[], pend=[], aposQuebra=false;
+    var encaixar=function(x){
+      // antes da quebra de página o pedaço é do ÚLTIMO valor; depois, dos pendentes em ordem
+      var alvo = aposQuebra ? pend[0] : (vals.length && !completo(vals[vals.length-1]) ? vals.length-1 : null);
+      if(alvo==null || !prefixoOk(vals[alvo]+x)) return false;
+      vals[alvo]+=x;
+      if(completo(vals[alvo])){ var k=pend.indexOf(alvo); if(k>=0) pend.splice(k,1); }
+      return true;
+    };
+    while(j<toks.length){
+      var x=toks[j];
+      if(x==='§PB§'){ aposQuebra=true; j++; continue; }
+      if(x==='R$'){
+        if(vals.length>=13) break;
+        var v=toks[j+1]; if(v==null || !pedaco(v)) return null;
+        // pedaço pendente da quebra só pode ir para o valor certo: ao abrir um novo
+        // valor, o anterior incompleto vira pendente
+        vals.push(v); if(!completo(v)) pend.push(vals.length-1);
+        j+=2; continue;
+      }
+      if(pedaco(x) && (pend.length || (vals.length && !completo(vals[vals.length-1])))){
+        if(!aposQuebra && vals.length && !completo(vals[vals.length-1])){
+          var ult=vals.length-1;
+          if(prefixoOk(vals[ult]+x)){ vals[ult]+=x; if(completo(vals[ult])){ var kk=pend.indexOf(ult); if(kk>=0) pend.splice(kk,1); } j++; continue; }
+        }
+        if(aposQuebra && encaixar(x)){ j++; continue; }
+        break;
+      }
+      break;
     }
-    // Linha quebrada entre páginas: os centavos aparecem depois do cabeçalho da
-    // página seguinte, na mesma ordem dos valores incompletos.
-    for(var q=0; q<pend.length; q++){
-      var kk = pend[q], guard = 0;
-      while(!completo(vals[kk]) && guard<3 && j<toks.length && /^,?\d{1,2}$/.test(toks[j]) && prefixoOk(vals[kk]+toks[j])){ vals[kk] += toks[j]; j++; guard++; }
+    if(vals.length!==13 || !vals.every(completo)) return null;
+    var n=vals.map(num), meses=n.slice(0,12), total=n[12];
+    if(Math.abs(meses.reduce(function(a,b){return a+b;},0)-total) > 0.05) return null;
+    return {fim:j, meses:meses, total:total};
+  }
+  function identificar(ids){
+    var lim = ids.filter(function(x){ return x!=='§PB§' && !/^[\d.,]+$/.test(x); });
+    if(!lim.length) return {placa:'SEM PLACA', semPlaca:true, bruto:''};
+    for(var k=1;k<=3 && k<=lim.length;k++){
+      var c = lim.slice(lim.length-k).join('').toUpperCase().replace(/[^A-Z0-9]/g,'');
+      if(RE_PLACA.test(c)) return {placa:c, bruto:lim.slice(lim.length-k).join(' ')};
     }
-    if(!vals.every(completo)) return null;
-    var n = vals.map(num), meses = n.slice(0,12), total = n[12];
-    var soma = meses.reduce(function(a,b){ return a+b; },0);
-    if(Math.abs(soma-total) > 0.05) return null;            // conferência da linha
-    return {meses:meses, total:total};
+    // placa cortada com o último dígito separado: "BWN8E3" + "8"
+    var ultimos = ids.filter(function(x){ return x!=='§PB§'; });
+    for(var k2=2;k2<=3 && k2<=ultimos.length;k2++){
+      var c2 = ultimos.slice(ultimos.length-k2).join('').toUpperCase().replace(/[^A-Z0-9]/g,'');
+      if(RE_PLACA.test(c2)) return {placa:c2, bruto:ultimos.slice(ultimos.length-k2).join(' ')};
+    }
+    var semPB = ids.filter(function(x){ return x!=='§PB§'; });
+    while(semPB.length && /^[\d.,]+$/.test(semPB[0])) semPB.shift();   // sobras numéricas no início não fazem parte do nome
+    var txtId = semPB.join(' ').toUpperCase().trim();
+    if(/^TOTAL\s+GERAL$/.test(txtId)) return {totalGeral:true};
+    return {placa: txtId ? txtId : 'SEM PLACA', semPlaca:true, bruto:txtId};
   }
-  var linhas = [], falhas = [], vistos = {}, totalGeral = null;
-  for(var i=0;i<toks.length;i++){
-    if(toks[i]==='TOTAL' && toks[i+1]==='GERAL'){ var tg = lerLinha(i+2); if(tg) totalGeral = tg; continue; }
-    if(!RE_PLACA.test(toks[i]) || vistos[toks[i]]) continue;
-    if(toks[i+1]!=='R$') continue;
-    vistos[toks[i]] = true;
-    var lin = lerLinha(i+1);
-    if(lin) linhas.push({placa:toks[i], meses:lin.meses, total:lin.total});
-    else falhas.push(toks[i]);
+  var linhas=[], falhas=[], porPlaca={}, totalGeral=null, ids=[];
+  for(var i=0;i<toks.length;){
+    if(toks[i]!=='R$'){ ids.push(toks[i]); i++; continue; }
+    var id = identificar(ids), lin = lerLinha(i);
+    ids=[];
+    if(!lin){
+      falhas.push(id.totalGeral ? 'TOTAL GERAL' : (id.placa||'?'));
+      // avança até o próximo identificador para não misturar linhas
+      i++; while(i<toks.length && (toks[i]==='R$' || pedaco(toks[i]) || toks[i]==='§PB§')) i++;
+      continue;
+    }
+    i = lin.fim;
+    if(id.totalGeral){ totalGeral = lin; continue; }
+    var pl = id.placa;
+    if(porPlaca[pl]!=null){
+      // mesma placa repetida no relatório: soma (nunca sobrescreve nem descarta)
+      var o=linhas[porPlaca[pl]]; o.meses=o.meses.map(function(v,k){ return Math.round((v+lin.meses[k])*100)/100; }); o.total=Math.round((o.total+lin.total)*100)/100; o.repetida=true;
+    } else {
+      porPlaca[pl]=linhas.length;
+      linhas.push({placa:pl, meses:lin.meses, total:lin.total, semPlaca:!!id.semPlaca, cortada: id.bruto && id.bruto.indexOf(' ')>=0});
+    }
   }
-  var conferencia = '';
+  var MES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'], dif=[];
+  var somaMes=[]; for(var m=0;m<12;m++) somaMes.push(Math.round(linhas.reduce(function(a,l){ return a+l.meses[m]; },0)*100)/100);
   if(totalGeral){
-    var MES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'], dif = [];
-    for(var m=0;m<12;m++){
-      var s2 = linhas.reduce(function(a,l){ return a+l.meses[m]; },0);
-      if(Math.abs(s2-totalGeral.meses[m])>0.05) dif.push(MES[m]+': PDF '+R(totalGeral.meses[m])+' × lido '+R(s2));
-    }
-    conferencia = dif.length
-      ? '⚠️ <b>Conferência com o TOTAL GERAL do PDF não bateu</b> — '+dif.join(' · ')
-      : '✔️ Conferência: a soma das placas lidas bate com o TOTAL GERAL do PDF em todos os meses ('+R(totalGeral.total)+').';
+    for(var m2=0;m2<12;m2++) if(Math.abs(somaMes[m2]-totalGeral.meses[m2])>0.05) dif.push(MES[m2]+': PDF '+R(totalGeral.meses[m2])+' × lido '+R(somaMes[m2]));
   }
-  return {linhas:linhas, falhas:falhas, conferencia:conferencia};
+  var ok = !!totalGeral && !dif.length && !falhas.length;
+  var conferencia = !totalGeral
+    ? '⚠️ <b>Linha TOTAL GERAL não encontrada no PDF</b> — sem ela não dá para conferir a importação.'
+    : (dif.length ? '⚠️ <b>Conferência com o TOTAL GERAL do PDF não bateu</b> — '+dif.join(' · ')
+                  : '✔️ Conferência: a soma das '+linhas.length+' linhas lidas bate com o TOTAL GERAL do PDF em todos os meses ('+R(totalGeral.total)+').');
+  return {linhas:linhas, falhas:falhas, conferencia:conferencia, ok:ok, ano:ano, qtdResumo:qtdResumo,
+          totalGeral: totalGeral ? totalGeral.meses : null, somaMes:somaMes,
+          semPlaca: linhas.filter(function(l){ return l.semPlaca; }).map(function(l){ return l.placa; }),
+          cortadas: linhas.filter(function(l){ return l.cortada; }).map(function(l){ return l.placa; })};
 }
 function mntParsePDF(txt, tipo){
   if(tipo === 'equipamento'){
-    // (03/11) LEITOR REESCRITO. O anterior (uma regex por linha) perdia, sem avisar,
-    // as linhas que o PDF quebra entre duas páginas (os centavos vão para a página
-    // seguinte, depois do cabeçalho) e valores de 6 dígitos quebrados antes da
-    // vírgula ("R$ 100.420 ,93"). Essas placas ficavam com os valores antigos e o
-    // gráfico mensal divergia do PDF (ex.: out/26 R$ 152,7 mil × R$ 176,3 mil).
-    // Agora: lê por tokens, junta os pedaços de cada valor, confere cada linha
-    // (soma Jan..Dez = Total da linha) e confere o resultado com o TOTAL GERAL.
-    var mntSeedRef = window.MNT_SEED_PLACAS || [];
+    // (03/12) O PDF "Custos de Manutenção" traz o ANO INTEIRO (Jan..Dez) de todos os
+    // equipamentos. Por isso a base do ano é SUBSTITUÍDA pelo conteúdo do PDF — e só
+    // quando ele bate 100% com o TOTAL GERAL. Antes: (1) linhas não lidas mantinham
+    // valores antigos e (2) a gravação acontecia mesmo com a conferência falhando —
+    // o gráfico mostrava um total diferente do arquivo (nov/26: R$ 192 mil × R$ 220,6 mil).
     var lido = mntLerPdfEquipamentos(txt);
-    var updated = 0, added = 0;
-    lido.linhas.forEach(function(l){
-      var idx = mntSeedRef.findIndex(function(d){ return d[0]===l.placa; });
-      if(idx >= 0){ for(var mm=0; mm<12; mm++){ mntSeedRef[idx][mm+1]=l.meses[mm]||0; } updated++; }
-      else { mntSeedRef.push([l.placa].concat(l.meses)); added++; }
-    });
+    var ano = lido.ano || String((document.getElementById('mnt-d-ano')||{}).value || new Date().getFullYear());
+    var antes = (MNT_SEED_PLACAS_BY_YEAR[ano]||[]).map(function(d){ return d[0]; });
+    if(!lido.ok){
+      var msgE = '❌ <b>Importação NÃO gravada</b> — o arquivo não pôde ser conferido por completo, e a plataforma não grava dados parciais. Os valores atuais foram mantidos.';
+      if(lido.falhas.length) msgE += '<br>• Linha(s) que não puderam ser lidas: <b>'+lido.falhas.join(', ')+'</b>';
+      msgE += '<br>• '+lido.conferencia+'<br>Envie este PDF para análise do formato.';
+      return {msg: msgE, resumo: 'NÃO gravado — conferência falhou', totalMatched: 0, erro:true};
+    }
+    var nova = lido.linhas.map(function(l){ return [l.placa].concat(l.meses); });
+    var novasPl = nova.map(function(d){ return d[0]; });
+    var saiu = antes.filter(function(pl){ return novasPl.indexOf(pl)<0; });
+    var entrou = novasPl.filter(function(pl){ return antes.indexOf(pl)<0; });
+    MNT_SEED_PLACAS_BY_YEAR[ano] = nova;
+    var anoSel = (document.getElementById('mnt-d-ano')||{}).value || ano;
+    if(String(anoSel)===String(ano) || !MNT_SEED_PLACAS || !MNT_SEED_PLACAS.length) MNT_SEED_PLACAS = nova;
     if(typeof mntSavePlacas==='function') mntSavePlacas();
-    var msg = mntSeedRef.length+' equipamentos · '+updated+' atualizados · '+added+' novos';
-    if(lido.falhas.length) msg += '<br>⚠️ <b>'+lido.falhas.length+' linha(s) não puderam ser lidas e mantiveram os valores anteriores:</b> '+lido.falhas.join(', ');
-    if(lido.conferencia) msg += '<br>'+lido.conferencia;
-    var _mo = mntMesesOficiais('2026');
-    if(_mo.length) msg += '<br>ℹ️ '+_mo.map(function(m){ return MNT_MES_LBL[m]; }).join(', ')+' de 2026 continuam com os totais oficiais definidos pela gestão (a diferença para o PDF aparece como “ajuste não alocado”).';
-    return {msg: msg, resumo: updated+' atualizados, '+added+' novos'+(lido.falhas.length?', '+lido.falhas.length+' com erro':''), totalMatched: updated+added};
+    try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Manutenção — custos por equipamento '+ano+' importados', nova.length+' linhas · total '+lido.totalGeral.reduce(function(a,b){return a+b;},0).toFixed(2)+(saiu.length?' · sem custo no PDF (retiradas): '+saiu.join(', '):'')); }catch(e){}
+    var msg = nova.length+' equipamentos · ano '+ano+' · base do ano substituída pelo PDF'+(entrou.length?' · '+entrou.length+' novo(s)':'');
+    if(lido.qtdResumo!=null && lido.qtdResumo!==nova.length) msg += '<br>ℹ️ O resumo do PDF informa '+lido.qtdResumo+' equipamentos; foram lidas '+nova.length+' linhas.';
+    if(lido.semPlaca.length) msg += '<br>ℹ️ Lançamento(s) sem placa identificável, contabilizado(s) como: <b>'+lido.semPlaca.join(', ')+'</b>';
+    if(lido.cortadas.length) msg += '<br>ℹ️ Placa(s) que vieram cortadas no PDF e foram reconstituídas: '+lido.cortadas.join(', ');
+    if(saiu.length) msg += '<br>ℹ️ Placa(s) que estavam na base e não constam neste PDF (sem custo no ano): '+saiu.join(', ');
+    msg += '<br>'+lido.conferencia;
+    var _mo = mntMesesOficiais(ano);
+    if(_mo.length) msg += '<br>ℹ️ '+_mo.map(function(m){ return MNT_MES_LBL[m]; }).join(', ')+' de '+ano+' continuam com os totais oficiais definidos pela gestão (a diferença para o PDF aparece como “ajuste não alocado”).';
+    return {msg: msg, resumo: nova.length+' equipamentos, conferido com o TOTAL GERAL', totalMatched: nova.length};
   }
   if(tipo === 'fornecedor'){
     mntLoadForns();
