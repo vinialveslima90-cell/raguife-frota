@@ -4164,7 +4164,8 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <select id="mnt-d-ano" onchange="mntSetAno(this.value)" style="font-size:11px;padding:5px 10px;font-weight:700;color:#7c2d12;background:#fff;border:none;border-radius:6px;cursor:pointer"></select>
         <select id="mnt-d-mes" onchange="mntRenderDash()" style="font-size:11px;padding:5px 10px;font-weight:700;color:#7c2d12;background:#fff;border:none;border-radius:6px;cursor:pointer">
-          <option value="">Acumulado (Mar–Dez)</option>
+          <option value="">Acumulado do ano</option>
+          <option value="1">Janeiro</option><option value="2">Fevereiro</option>
           <option value="3">Março</option>
           <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
           <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
@@ -33967,6 +33968,22 @@ function mntAplicarSnapshotImportacao(res, tipo, mes){
 }
 // Soma de custo por PLACA num mês (sem filtros) — a base do "Custo Total" do dashboard.
 function mntTotMesPlacas(m){ return (MNT_SEED_PLACAS||[]).reduce(function(a,d){ return a+((d[m]||0)); },0); }
+// ══ (30/11) TOTAIS OFICIAIS DE MANUTENÇÃO (sobrepõem o NR Group) ════════════════
+// Jan–Mar/2026: o NR Group não estava atualizado nesses meses. Por decisão da
+// gestão, o custo total desses meses é SEMPRE o valor oficial abaixo, mesmo depois
+// de novas importações do PDF. O detalhe por placa continua vindo do PDF; a
+// diferença (oficial − soma das placas) entra como "ajuste não alocado": compõe o
+// total do mês, o gráfico, a tendência e o R$/km, mas não é atribuída a nenhuma
+// placa/categoria (por isso não entra quando há filtro de categoria ou operação).
+var MNT_TOTAIS_OFICIAIS = { '2026': {1:427947.00, 2:229752.00, 3:365290.00} };
+function mntAnoSelecionado(){ var e=document.getElementById('mnt-d-ano'); return (e&&e.value) || '2026'; }
+function mntAjusteMes(m, ano){
+  var of=(MNT_TOTAIS_OFICIAIS[ano||mntAnoSelecionado()]||{})[m];
+  if(of==null) return 0;
+  var base = (MNT_SEED_PLACAS_BY_YEAR[ano||mntAnoSelecionado()]||MNT_SEED_PLACAS||[]).reduce(function(a,d){ return a+(d[m]||0); },0);
+  return Math.round((of-base)*100)/100;
+}
+function mntMesesOficiais(ano){ return Object.keys(MNT_TOTAIS_OFICIAIS[ano||mntAnoSelecionado()]||{}).map(Number).sort(function(a,b){return a-b;}); }
 function mntFornsPeriodo(meses){
   mntLoadForns();
   var semHist=!mntTemHistoricoMensal('forns',[1,2,3,4,5,6,7,8,9,10,11,12]);
@@ -34487,6 +34504,8 @@ function mntParsePDF(txt, tipo){
     var msg = mntSeedRef.length+' equipamentos · '+updated+' atualizados · '+added+' novos';
     if(lido.falhas.length) msg += '<br>⚠️ <b>'+lido.falhas.length+' linha(s) não puderam ser lidas e mantiveram os valores anteriores:</b> '+lido.falhas.join(', ');
     if(lido.conferencia) msg += '<br>'+lido.conferencia;
+    var _mo = mntMesesOficiais('2026');
+    if(_mo.length) msg += '<br>ℹ️ '+_mo.map(function(m){ return MNT_MES_LBL[m]; }).join(', ')+' de 2026 continuam com os totais oficiais definidos pela gestão (a diferença para o PDF aparece como “ajuste não alocado”).';
     return {msg: msg, resumo: updated+' atualizados, '+added+' novos'+(lido.falhas.length?', '+lido.falhas.length+' com erro':''), totalMatched: updated+added};
   }
   if(tipo === 'fornecedor'){
@@ -35745,7 +35764,6 @@ function mntRenderDash(){
 
   var totalGeral = data.reduce(function(a,d){ return a+d.total; },0);
   var n = data.length;
-  var media = n ? totalGeral/n : 0;
   var sorted = data.slice().sort(function(a,b){ return b.total-a.total; });
   var maior = sorted[0];
 
@@ -35761,6 +35779,15 @@ function mntRenderDash(){
   }).filter(Boolean);
   var totMes = {1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0};
   dataTodosMeses.forEach(function(d){ [1,2,3,4,5,6,7,8,9,10,11,12].forEach(function(m){ totMes[m]+=(d.custos[m]||0); }); });
+  // (30/11) Totais oficiais (Jan–Mar/2026): somam o ajuste não alocado ao total do mês.
+  var _semFiltroCatOp = !fCat && !fOp, _ajMes = {}, _ajPeriodo = 0, _mesesOf = mntMesesOficiais();
+  if(_semFiltroCatOp){
+    _mesesOf.forEach(function(m){ _ajMes[m]=mntAjusteMes(m); totMes[m]+=_ajMes[m]; });
+    _ajPeriodo = meses.reduce(function(a,m){ return a+(_ajMes[m]||0); },0);
+  }
+  var totalPlacas = totalGeral;
+  totalGeral = totalPlacas + _ajPeriodo;
+  var media = n ? totalPlacas/n : 0;
 
   // ── Tendência ────────────────────────────────────────────────
   var tendEl = document.getElementById('mnt-tendencia');
@@ -35798,7 +35825,10 @@ function mntRenderDash(){
     sub.textContent = lbl+' 2026 · '+n+' veículos · R$ '+totalGeral.toLocaleString('pt-BR',{minimumFractionDigits:2});
   }
   var evolSub = document.getElementById('mnt-evolucao-sub');
-  if(evolSub) evolSub.textContent = 'Mesma base dos indicadores · '+(fCat||'todas categorias')+(fOp?' · '+fOp:'');
+  var _nomesM=['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  var _txtOf = _mesesOf.length ? (_mesesOf.map(function(m){return _nomesM[m];}).join(', ')) : '';
+  if(evolSub) evolSub.textContent = 'Mesma base dos indicadores · '+(fCat||'todas categorias')+(fOp?' · '+fOp:'')
+    + (_txtOf ? (_semFiltroCatOp ? ' · '+_txtOf+' = totais oficiais' : ' · '+_txtOf+': só o detalhado por placa (o ajuste oficial não tem categoria)') : '');
   var catSub = document.getElementById('mnt-cat-sub');
   if(catSub){
     var anoAtualSel = (document.getElementById('mnt-d-ano')||{}).value || new Date().getFullYear();
@@ -36079,7 +36109,7 @@ function mntRenderDash(){
     var top20 = sorted.slice(0,20);
     var rows = top20.map(function(d,i){
       var cor = MNT_CAT_COR[d.cat]||'#6b7280';
-      var pct = totalGeral>0?Math.round(d.total/totalGeral*100):0;
+      var pct = totalPlacas>0?Math.round(d.total/totalPlacas*100):0;
       return '<tr style="background:'+(i%2===0?'#fff':'#f9fafb')+';cursor:pointer" onclick="mntOpenModal(\'placa\',\''+d.placa+'\')" onmouseover="this.style.background=\'#fef2f2\'" onmouseout="this.style.background=\''+(i%2===0?'#fff':'#f9fafb')+'\'">'
         +'<td style="padding:8px 12px;font-size:11px;color:var(--txl);font-weight:700">'+(i+1)+'</td>'
         +'<td style="padding:8px 12px;font-weight:800;color:var(--gd);font-family:DM Mono,monospace">'+d.placa+'</td>'
@@ -36113,10 +36143,27 @@ function mntRenderDash(){
       +'<th style="padding:8px 12px;text-align:right;font-weight:700">Total</th>'
       +'<th style="padding:8px 12px;text-align:right;font-weight:700">% Total</th>'
       +'</tr></thead>'
-      +'<tbody>'+rows+'</tbody>'
+      +'<tbody>'+rows
+      +(_semFiltroCatOp && _ajPeriodo ? '<tr style="background:#fffbeb;border-top:2px solid #fcd34d"><td></td><td colspan="3" style="padding:8px 12px;font-weight:800;color:#92400e" title="Diferença entre o total oficial do mês e a soma das placas do NR Group">Ajuste não alocado (totais oficiais)</td>'
+          +[1,2,3,4,5,6,7,8,9,10,11,12].map(function(m){ var v=(meses.indexOf(m)>=0?(_ajMes[m]||0):0); return '<td style="padding:8px 12px;text-align:right;font-size:11px;color:#92400e;font-weight:700">'+(v?'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2}):'—')+'</td>'; }).join('')
+          +'<td style="padding:8px 12px;text-align:right;font-weight:800;color:#92400e">R$ '+_ajPeriodo.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td><td></td></tr>' : '')
+      +'</tbody>'
       +'</table>';
   }
 }
+// (30/11) Detalhe do Custo Total: explica o ajuste dos meses com total oficial.
+var _mntOpenModalBase = mntOpenModal;
+mntOpenModal = function(key, extra){
+  _mntOpenModalBase(key, extra);
+  if(key!=='total') return;
+  var fCat=(document.getElementById('mnt-d-cat')||{}).value||'', fOp=(document.getElementById('mnt-d-op')||{}).value||'';
+  if(fCat||fOp) return;
+  var fMes=(document.getElementById('mnt-d-mes')||{}).value||'', meses=fMes?[parseInt(fMes)]:[1,2,3,4,5,6,7,8,9,10,11,12];
+  var nm=['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  var lin=mntMesesOficiais().filter(function(m){ return meses.indexOf(m)>=0; }).map(function(m){ var of=MNT_TOTAIS_OFICIAIS[mntAnoSelecionado()][m], aj=mntAjusteMes(m); return '<div>• '+nm[m]+': total oficial <b>'+mntBRL(of)+'</b> = placas '+mntBRL(of-aj)+' + ajuste não alocado <b>'+mntBRL(aj)+'</b></div>'; });
+  var body=document.getElementById('mnt-modal-body');
+  if(body && lin.length) body.innerHTML = '<div style="margin:0 0 10px;padding:8px 10px;border-radius:7px;background:#fffbeb;border:1px solid #fcd34d;font-size:10.5px;color:#92400e;line-height:1.5"><b>Meses com total oficial</b> (o NR Group não estava atualizado):'+lin.join('')+'</div>'+body.innerHTML;
+};
 
 // ── Modal de detalhe dos KPIs ─────────────────────────────────
 function mntUltimosMeses(){
