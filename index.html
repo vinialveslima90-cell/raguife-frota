@@ -2028,6 +2028,11 @@ function backupColetarSnapshot(){
     var v = localStorage.getItem(k);
     if(v!=null) dados[k] = v;
   });
+  // (03/12) As viagens ficam na MEMÓRIA da tela; a cópia no navegador é só cache e é
+  // descartada quando falta espaço — e aí o backup saía SEM viagens (ex.: 03/12).
+  // Agora o backup sempre leva as viagens da tela (a versão em uso, a mais atual).
+  try{ if(typeof DB!=='undefined' && Array.isArray(DB) && DB.length) dados['raguife_v3'] = JSON.stringify(DB); }catch(e){}
+  if(!dados['raguife_v3']) console.warn('[Backup] ATENÇÃO: base de viagens indisponível — backup sem viagens.');
   return {
     modulo: 'GESTAO_FROTA',
     geradoEm: new Date().toISOString(),
@@ -2060,7 +2065,11 @@ function backupExportarCompleto(silencioso){
     document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
     backupEnviarParaNuvem(snapshot, a.download, silencioso);
-    if(!silencioso) backupToast('✅ Backup completo exportado ('+snapshot.totalChaves+' bases) — arquivo: '+a.download);
+    if(!silencioso){
+      var _nv = 0; try{ _nv = snapshot.dados['raguife_v3'] ? JSON.parse(snapshot.dados['raguife_v3']).length : 0; }catch(e){}
+      backupToast(_nv ? '✅ Backup completo exportado ('+snapshot.totalChaves+' bases, '+_nv+' viagens) — arquivo: '+a.download
+                      : '⚠️ Backup exportado SEM a base de viagens — recarregue a página e exporte de novo.', !_nv);
+    }
     return true;
   }catch(e){
     console.warn('[Backup] Falha ao exportar:', e.message);
@@ -8571,13 +8580,40 @@ const R=v=>v?'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,max
 //  · Frota Terceirizada (ft_valor) NÃO entra de novo em "Entrega". Antes, rec_entrega somava o
 //    ft_valor das viagens terceirizadas (via receitaEntregaViagem) e rec_ft somava o MESMO ft_valor
 //    outra vez: a Receita Gerada contava a frota terceirizada em dobro (ago/26: R$ 49.708,89).
+// (03/12) Receita/peso de retorno POR TIPO, perna a perna. Antes, viagem com várias
+// pernas era classificada inteira pelo tipo da 1ª perna (r.tipo_ret) com o valor
+// de TODAS (r.vl_total): uma Coleta MP na 2ª perna entrava como Frete Retorno (no
+// mês da descarga) e sumia da receita/tonelagem de MP. Viagem de perna única ou
+// registro antigo sem pernas: exatamente o mesmo valor de antes.
+function viagemRetornoItens(r){
+  if(!r) return [];
+  var num=function(v){ var n=parseFloat(v); return isFinite(n)?n:0; };
+  if(Array.isArray(r.fretes_retorno) && r.fretes_retorno.length){
+    return r.fretes_retorno.map(function(p){ return {tipo:p.tipo||'', valor:num(p.vl_total), peso:num(p.peso)}; })
+      .filter(function(x){ return x.tipo && (x.valor || x.peso); });
+  }
+  if(r.tipo_ret) return [{tipo:r.tipo_ret, valor:num(r.vl_total), peso:num(r.peso_ret)}];
+  return [];
+}
+function retornoSomaPorTipo(lista){
+  var o={retorno:0, mp:0, outros:0, pesoRetorno:0, pesoMP:0, pesoOutros:0};
+  (lista||[]).forEach(function(r){ viagemRetornoItens(r).forEach(function(x){
+    if(x.tipo==='Retorno'||x.tipo==='Outros'){ o.retorno+=x.valor; o.pesoRetorno+=x.peso; }
+    else if(x.tipo==='MP'){ o.mp+=x.valor; o.pesoMP+=x.peso; }
+    else { o.outros+=x.valor; o.pesoOutros+=x.peso; }
+  }); });
+  return o;
+}
 function freteReceitaComposicao(dataCarg, dataDesc){
   var num=function(v){ var n=parseFloat(v); return isFinite(n)?n:0; };
   var soma=function(a,f){ return a.reduce(function(s,r){ return s+f(r); },0); };
   var vlTotal=function(r){ return num(r.vl_total); };
-  var retorno = soma((dataDesc||[]).filter(function(r){ return r.tipo_ret==='Retorno'||r.tipo_ret==='Outros'; }), vlTotal);
-  var mp      = soma(dataCarg.filter(function(r){ return r.tipo_ret==='MP'; }), vlTotal);
-  var outros  = soma(dataCarg.filter(function(r){ return r.tipo_ret&&r.tipo_ret!=='Retorno'&&r.tipo_ret!=='MP'&&r.tipo_ret!=='Outros'; }), vlTotal);
+  // Retorno/Outros: mês da DESCARGA · MP e demais tipos: mês do CARREGAMENTO (regras de sempre),
+  // agora aplicadas a cada perna.
+  var retorno = retornoSomaPorTipo(dataDesc||[]).retorno;
+  var _porCarg = retornoSomaPorTipo(dataCarg||[]);
+  var mp      = _porCarg.mp;
+  var outros  = _porCarg.outros;
   var terc    = soma(dataCarg.filter(function(r){ return r.is_terceiro; }), function(r){ return num(r.ft_valor); }) + outros;
   var entrega = soma(dataCarg.filter(function(r){ return !r.is_terceiro; }), function(r){ return num(r.vl_ent); });
   return {retorno:retorno, mp:mp, outros:outros, entrega:entrega, terceirizada:terc, total:retorno+mp+entrega+terc};
@@ -8698,6 +8734,18 @@ function pernaFaltando(p){
   p = p || {};
   var n = function(v){ var x = parseFloat(v); return isFinite(x) ? x : 0; };
   var f = [];
+  // (03/12) Perna que É a própria Coleta de MP (registro avulso de coleta): a coleta
+  // não registra hodômetro nem produto de retorno (o produto fica em "tipo de MP").
+  // Exigir Km Final/Produto deixava essa perna sempre "Em aberto" — e aí não dava
+  // para adicionar a 2ª perna nem salvar a viagem, e o frete retorno acabava sendo
+  // digitado POR CIMA da coleta (que sumia dos indicadores de MP).
+  if(p.coleta_mp){
+    if(!String(p.cidade||'').trim()) f.push('Cidade');
+    if(!p.uf) f.push('UF');
+    if(!(n(p.peso)>0)) f.push('Peso');
+    if(!(n(p.vton)>0 || n(p.vl_total)>0)) f.push('Valor do frete');
+    return f;
+  }
   if(!String(p.cidade||'').trim()) f.push('Cidade');
   if(!p.uf) f.push('UF');
   if(!p.tipo) f.push('Tipo');
@@ -9397,8 +9445,7 @@ function renderVehicleTable(){
     v.total++; v.peso_tot+=r.peso_ent||0;
     if(r.km>0) v.km_tot+=r.km;
     if(r.retorno==='Sim') v.com++; else v.sem++;
-    if(r.tipo_ret==='Retorno'||r.tipo_ret==='Outros') v.rec_ret+=r.vl_total||0;
-    if(r.tipo_ret==='MP')      v.rec_mp +=r.vl_total||0;
+    var _rt=retornoSomaPorTipo([r]); v.rec_ret+=_rt.retorno; v.rec_mp+=_rt.mp;   // (03/12) por perna
     v.rec_ent+=receitaEntregaViagem(r);
     const dur=DD(r.dt_carg,r.dt_base);
     if(dur!=null&&dur>0&&dur<120) v.duracoes.push(dur);
@@ -9501,7 +9548,7 @@ function renderHist(data){
   const bm={};data.forEach(r=>{const m=GM(r.dt_carg);if(!m)return;if(!bm[m])bm[m]={t:0,baseTot:0,baseCom:0,pe:0,pr:0,re:0,rr:0,rm:0};
     bm[m].t++;
     if(entraCalculoRetorno(r)){bm[m].baseTot++;if(r.retorno==='Sim')bm[m].baseCom++;}
-    bm[m].pe+=r.peso_ent/1000;bm[m].pr+=r.peso_ret/1000;bm[m].re+=receitaEntregaViagem(r);if(r.tipo_ret==='Retorno'||r.tipo_ret==='Outros')bm[m].rr+=r.vl_total;if(r.tipo_ret==='MP')bm[m].rm+=r.vl_total;});
+    bm[m].pe+=r.peso_ent/1000;bm[m].pr+=r.peso_ret/1000;bm[m].re+=receitaEntregaViagem(r);var _rt=retornoSomaPorTipo([r]);bm[m].rr+=_rt.retorno;bm[m].rm+=_rt.mp;});
   const ms=Object.keys(bm).sort();
   g('tb-hist').innerHTML=ms.map((m,i)=>{const d=bm[m];const semBase=d.baseTot-d.baseCom;const pct=d.baseTot?(d.baseCom/d.baseTot*100).toFixed(1):'0.0';const clr=pct>=70?'var(--gd)':pct>=40?'var(--go)':'var(--rd)';const bg=i%2===0?'':' style="background:#fafaf8"';return`<tr${bg}><td style="font-weight:700">${m}</td><td style="text-align:right">${d.t}</td><td style="text-align:right;color:var(--gd);font-weight:600">${d.baseCom}</td><td style="text-align:right;color:var(--go)">${semBase}</td><td style="color:${clr};font-weight:700">${pct}%</td><td style="text-align:right">${N(d.pe,1)}</td><td style="text-align:right">${N(d.pr,1)}</td><td style="color:var(--gd)">${R(d.re||0)}</td><td style="color:var(--gd)">${R(d.rr)}</td><td style="color:var(--go)">${R(d.rm)}</td><td style="color:var(--gd);font-weight:700">${R((d.re||0)+d.rr+d.rm)}</td></tr>`;}).join('');
 }
@@ -9613,6 +9660,11 @@ function renderKanban(){
       ? '<span style="color:#991b1b;font-weight:700">💲 '+nSemPA+' concluída'+(nSemPA!==1?'s':'')+' sem frete PA'+(km?'':' (todos os meses)')+'</span>'
       : '<span style="color:#991b1b;font-weight:700;cursor:pointer;text-decoration:underline" onclick="kbToggleSemPA(true)" title="Mostrar só essas">💲 '+nSemPA+' concluída'+(nSemPA!==1?'s':'')+' sem frete PA</span>';
   }
+  // (03/12) Auditoria de Coletas MP — aparece enquanto houver casos a revisar.
+  if(sumBar){
+    var _aud = mpAudItens().filter(function(x){ return x.forte; }).length;
+    if(_aud) sumBar.innerHTML += '<span style="color:#92400e;font-weight:700;cursor:pointer;text-decoration:underline" onclick="mpAudAbrir()" title="Pernas com cara de coleta de MP lançadas como Frete Retorno, e coletas sobrescritas">🌾 '+_aud+' possível(is) coleta(s) de MP fora da contabilização — revisar</span>';
+  }
 }
 // ══ (03/11) REGULARIZAÇÃO DO FRETE PA ═══════════════════════════════════════
 // Janela curta para informar só o valor do frete de entrega (vl_ent) de uma
@@ -9667,6 +9719,202 @@ function kbSalvarPA(idx){
   if(typeof finRefreshSeVisivel==='function') finRefreshSeVisivel();
   renderAll(); renderKanban(); renderRecs();
   toast('✅ Frete PA de '+r.placa+' informado: '+R(r.vl_ent)+'. Pendência removida.','success');
+}
+// ══ (03/12) AUDITORIA DE COLETAS DE MP ══════════════════════════════════════
+// A contabilização de MP é feita pelo TIPO de cada perna ("Coleta MP"). Pernas com
+// produto de matéria-prima (farinha, farelo, Prosin…) ou com destino à fábrica
+// (Santa Fé do Sul) lançadas como "Frete Retorno" entram como frete retorno e
+// ficam FORA dos totais de MP (caso GJP). E coletas avulsas cuja perna foi
+// sobrescrita pelo frete retorno perderam o valor da coleta.
+// A auditoria varre TODAS as viagens, propõe a correção caso a caso e só grava o
+// que for confirmado — nunca cria lançamento novo (muda o tipo da perna existente
+// ou restaura a perna da coleta na própria viagem). Tudo vai para o Log.
+var MPAUD = {itens:[], filtro:'todas'};
+var MPAUD_KW = /FARINHA|FARELO|PROSIN|LISINA|METIONINA|PALATABILIZ|SEBO|PLASMA|HEMOGLOBINA|GORDURA ANIMAL|OLEO DE (VISCERA|FRANGO|PEIXE)|CALCARIO CALCITICO|FOSFATO BICALCICO|PREMIX|NUCLEO/;
+function mpAudNorm(t){ return String(t==null?'':t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[´`']/g,'').toUpperCase().replace(/\s+/g,' ').trim(); }
+function mpAudProdutosMP(){
+  var set = {};
+  (typeof MP_TIPOS!=='undefined'?MP_TIPOS:[]).forEach(function(t){ var k=mpAudNorm(t); if(k) set[k]=1; });
+  (typeof DB!=='undefined'?DB:[]).forEach(function(r){ if(!r._excluida && r.is_coleta_mp && r.mp_tipo){ var k=mpAudNorm(r.mp_tipo); if(k) set[k]=1; } });
+  return set;
+}
+function mpAudEhProdutoMP(prod, dic){ var k=mpAudNorm(prod); if(!k) return false; if(dic[k]) return true; return MPAUD_KW.test(k); }
+function mpAudEhFabrica(cid){ var k=mpAudNorm(cid).replace(/\s/g,''); return k.indexOf('SANTAFED')===0; }
+// Coleta MP já lançada (avulsa ou perna MP de outra viagem) que bate com o item →
+// reclassificar contaria a mesma carga duas vezes.
+function mpAudDuplicada(r, it){
+  var dRef = new Date((r.dt_carg||'')+'T12:00:00').getTime(); if(!isFinite(dRef)) return null;
+  var achou=null;
+  DB.forEach(function(o){
+    if(achou || o===r || o._excluida || o.placa!==r.placa) return;
+    var d2 = new Date((o.dt_carg||'')+'T12:00:00').getTime(); if(!isFinite(d2) || Math.abs(d2-dRef)>6*86400000) return;
+    viagemRetornoItens(o).forEach(function(x){
+      if(achou || x.tipo!=='MP' || !(x.peso>0) || !(it.peso>0)) return;
+      if(Math.abs(x.peso-it.peso)/it.peso <= 0.03) achou = o.placa+' · '+FD(o.dt_carg)+' · '+N(x.peso,0)+' kg'+(o.is_coleta_mp?' (coleta avulsa)':'');
+    });
+  });
+  return achou;
+}
+function mpAudItens(){
+  if(typeof DB==='undefined') return [];
+  var dic = mpAudProdutosMP(), out=[];
+  DB.forEach(function(r, idx){
+    if(!r || r._excluida) return;
+    var legs = Array.isArray(r.fretes_retorno) ? r.fretes_retorno : [];
+    // A) coleta avulsa cuja perna da coleta foi sobrescrita
+    if(r.is_coleta_mp && legs.length && !legs.some(function(p){ return p.tipo==='MP'; }) && !r._mp_aud_coleta_ok){
+      out.push({tipo:'coleta', idx:idx, perna:0, forte:true, motivo:'Coleta avulsa sem a perna da coleta (sobrescrita pelo frete retorno)',
+        placa:r.placa, dt:r.dt_carg, cidade:r.destino_cidade, uf:r.destino_uf, produto:r.mp_tipo||'', peso:0, valor:0, tipoAtual:'—', npernas:legs.length});
+    }
+    // B) perna (ou registro antigo) fora de MP com cara de coleta de MP
+    var src = legs.length ? legs.map(function(p,i){ return {p:p, i:i}; })
+            : ((r.retorno==='Sim' && r.tipo_ret) ? [{p:null, i:0}] : []);
+    src.forEach(function(o){
+      var p=o.p, tipo = p ? p.tipo : r.tipo_ret;
+      if(!tipo || tipo==='MP') return;
+      if(p ? p.mp_auditado==='retorno' : r._mp_auditado_flat==='retorno') return;
+      var cid = p ? p.cidade : r.dest_ret_cidade, uf = p ? p.uf : r.dest_ret_uf, prod = p ? p.produto : r.produto_ret;
+      var peso = parseFloat(p ? p.peso : r.peso_ret)||0, valor = parseFloat(p ? p.vl_total : r.vl_total)||0;
+      var mProd = mpAudEhProdutoMP(prod, dic), mFab = mpAudEhFabrica(cid);
+      if(!mProd && !mFab) return;
+      var it = {tipo:'reclass', idx:idx, perna:o.i, legado:!p, forte:mProd, placa:r.placa, dt:r.dt_carg, cidade:cid, uf:uf, produto:prod||'', peso:peso, valor:valor, tipoAtual:tipo, npernas:legs.length,
+        motivo: mProd ? 'Produto de matéria-prima ('+(prod||'')+') lançado como '+(tipo==='Retorno'?'Frete Retorno':tipo) : 'Destino à fábrica ('+(cid||'')+') lançado como '+(tipo==='Retorno'?'Frete Retorno':tipo)+' — conferir'};
+      it.dup = mpAudDuplicada(r, it);
+      out.push(it);
+    });
+  });
+  return out;
+}
+function mpAudAbrir(){
+  MPAUD.itens = mpAudItens().map(function(x){ x.sel = x.tipo==='reclass' && x.forte && !x.dup; x.feito=''; return x; });
+  if(!MPAUD.itens.length){ toast('Auditoria de Coletas MP: nenhum caso pendente 👍','success'); return; }
+  mpAudRender();
+}
+function mpAudFechar(){ var o=g('mpaud-ovl'); if(o) o.remove(); try{ renderKanban(); }catch(e){} }
+function mpAudRender(){
+  var o=g('mpaud-ovl');
+  if(!o){ o=document.createElement('div'); o.id='mpaud-ovl'; o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10040;display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(o); }
+  var L=MPAUD.itens, th='padding:8px;text-align:left;font-size:10px;font-weight:800;color:#024f2b;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;background:#f0f5ec;position:sticky;top:0;z-index:1';
+  var td='padding:8px;font-size:11.5px;color:#1f2937;white-space:nowrap;border-top:1px solid #eef0ea;vertical-align:top';
+  var btn='padding:5px 9px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;';
+  var cnt={forte:0,conf:0,col:0,feito:0}; L.forEach(function(x){ if(x.feito) cnt.feito++; else if(x.tipo==='coleta') cnt.col++; else if(x.forte) cnt.forte++; else cnt.conf++; });
+  var sel=L.filter(function(x){ return x.sel && !x.feito && x.tipo==='reclass'; });
+  var tSel=sel.reduce(function(a,x){return a+x.peso;},0)/1000, vSel=sel.reduce(function(a,x){return a+x.valor;},0);
+  var corpo=L.map(function(x,i){
+    var bg = x.feito?'#f7fdf9':'#fff';
+    var st = x.feito ? ['✅ '+x.feito,'#dcfce7','#166534'] : (x.tipo==='coleta' ? ['Coleta perdida','#fee2e2','#991b1b'] : (x.forte ? ['Produto MP','#fef3c7','#92400e'] : ['Conferir','#f3f4f6','#374151']));
+    var acoes='';
+    if(!x.feito){
+      if(x.tipo==='coleta'){
+        acoes='<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap"><input id="mpaud-peso-'+i+'" type="number" placeholder="Peso kg" style="width:84px;padding:4px 6px;border:1px solid #cbd5c0;border-radius:4px;font-size:11px"><input id="mpaud-valor-'+i+'" type="number" step="0.01" placeholder="Valor R$" style="width:84px;padding:4px 6px;border:1px solid #cbd5c0;border-radius:4px;font-size:11px">'
+          +'<button type="button" onclick="mpAudRestaurarColeta('+i+')" style="'+btn+'border:1px solid #024f2b;background:#024f2b;color:#fff">Restaurar coleta</button>'
+          +'<button type="button" onclick="mpAudColetaOk('+i+')" title="A coleta não aconteceu / já está lançada em outro registro" style="'+btn+'border:1px solid #d1d5db;background:#fff;color:#374151">Não restaurar</button></div>';
+      } else {
+        acoes='<div style="display:flex;gap:4px"><button type="button" onclick="mpAudReclassificar(['+i+'])" style="'+btn+'border:1px solid #024f2b;background:#024f2b;color:#fff">É Coleta MP</button>'
+          +'<button type="button" onclick="mpAudManter('+i+')" style="'+btn+'border:1px solid #d1d5db;background:#fff;color:#374151">É Frete Retorno</button></div>';
+      }
+    }
+    return '<tr style="background:'+bg+'">'
+      +'<td style="'+td+'">'+(x.tipo==='reclass'&&!x.feito?'<input type="checkbox" '+(x.sel?'checked':'')+' onchange="MPAUD.itens['+i+'].sel=this.checked;mpAudRender()" style="width:15px;height:15px;accent-color:#024f2b">':'')+'</td>'
+      +'<td style="'+td+'"><span style="display:inline-block;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:800;background:'+st[1]+';color:'+st[2]+'">'+st[0]+'</span></td>'
+      +'<td style="'+td+';font-family:\'DM Mono\',monospace;font-weight:800;color:#024f2b">'+kbEsc(x.placa)+'</td>'
+      +'<td style="'+td+'">'+FD(x.dt)+'</td>'
+      +'<td style="'+td+'">'+(x.tipo==='coleta'?'coleta':(x.legado?'única':(x.perna+1)+'ª de '+x.npernas))+'</td>'
+      +'<td style="'+td+'">'+kbEsc(x.cidade||'—')+'/'+kbEsc(x.uf||'')+'</td>'
+      +'<td style="'+td+';white-space:normal;min-width:110px">'+kbEsc(x.produto||'—')+'</td>'
+      +'<td style="'+td+';text-align:right">'+(x.peso>0?N(x.peso,0)+' kg':'—')+'</td>'
+      +'<td style="'+td+';text-align:right">'+(x.valor>0?R(x.valor):'—')+'</td>'
+      +'<td style="'+td+';white-space:normal;min-width:200px;max-width:300px;font-size:10.5px;line-height:1.45">'+kbEsc(x.motivo)+(x.dup?'<div style="color:#991b1b;font-weight:700">⚠ Possível duplicidade: já existe coleta MP '+kbEsc(x.dup)+' — reclassificar contaria a carga duas vezes</div>':'')+'</td>'
+      +'<td style="'+td+';position:sticky;right:0;background:'+bg+';box-shadow:-6px 0 8px -6px rgba(0,0,0,.15)">'+acoes+'</td></tr>';
+  }).join('');
+  o.innerHTML='<div style="background:#fff;border-radius:10px;width:100%;max-width:1340px;max-height:94vh;display:flex;flex-direction:column;box-shadow:0 12px 44px rgba(0,0,0,.28);overflow:hidden;font-family:Inter,sans-serif">'
+    +'<div style="background:#024f2b;color:#fff;padding:13px 20px;display:flex;align-items:center;gap:12px"><div style="flex:1"><div style="font-size:14px;font-weight:800">🌾 Auditoria de Coletas de MP</div>'
+    +'<div style="font-size:11px;opacity:.85">'+L.length+' caso(s) · '+cnt.forte+' com produto de MP · '+cnt.col+' coleta(s) perdida(s) · '+cnt.conf+' para conferir (destino fábrica)'+(cnt.feito?' · '+cnt.feito+' resolvido(s)':'')+'</div></div>'
+    +'<button type="button" onclick="mpAudFechar()" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;width:30px;height:30px;font-size:15px;cursor:pointer">✕</button></div>'
+    +'<div style="padding:10px 20px;background:#fafaf8;border-bottom:1px solid #eef0ea;font-size:11.5px;color:#374151;line-height:1.5">A plataforma soma MP pelo <b>tipo da perna</b>. Aqui estão as pernas com cara de coleta de MP lançadas como Frete Retorno e as coletas avulsas que perderam a perna da coleta. <b>Nada é gravado sem confirmação</b> e nenhum lançamento novo é criado: muda-se só o tipo da perna existente, ou a coleta é restaurada na própria viagem. Itens marcados com <b style="color:#991b1b">possível duplicidade</b> vêm desmarcados.</div>'
+    +'<div style="overflow:auto;flex:1"><table style="width:100%;min-width:1180px;border-collapse:collapse"><thead><tr>'
+    +['','Situação','Placa','Carreg.','Perna','Cidade retorno','Produto','Peso','Valor','Motivo',''].map(function(h,k,arr){ return '<th style="'+th+(k===arr.length-1?';right:0;z-index:2':'')+'">'+h+'</th>'; }).join('')
+    +'</tr></thead><tbody>'+corpo+'</tbody></table></div>'
+    +'<div style="padding:12px 20px;border-top:1px solid #eef0ea;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fafaf8">'
+    +'<div style="font-size:12px;color:#374151"><b>'+sel.length+'</b> selecionada(s) · '+N(tSel,2)+' t · '+R(vSel)+'</div><div style="flex:1"></div>'
+    +'<button type="button" onclick="mpAudFechar()" style="padding:9px 16px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#374151;font-size:12px;font-weight:700;cursor:pointer">Fechar</button>'
+    +'<button type="button" '+(sel.length?'':'disabled')+' onclick="mpAudReclassificar(null)" style="padding:9px 18px;border-radius:6px;border:none;background:'+(sel.length?'#024f2b':'#9ca3af')+';color:#fff;font-size:12px;font-weight:800;cursor:'+(sel.length?'pointer':'not-allowed')+'">✓ Reclassificar '+sel.length+' como Coleta MP</button>'
+    +'</div></div>';
+}
+function mpAudGravar(descr, log){
+  save();
+  try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Auditoria de Coletas MP — '+descr, log.join(' | ')); }catch(e){}
+  if(typeof finRefreshSeVisivel==='function') finRefreshSeVisivel();
+  try{ renderAll(); }catch(e){}
+}
+function mpAudReclassificar(ids){
+  if(ids==null){ ids=[]; MPAUD.itens.forEach(function(x,i){ if(x.sel && !x.feito && x.tipo==='reclass') ids.push(i); }); }
+  var lista = ids.map(function(i){ return MPAUD.itens[i]; }).filter(function(x){ return x && !x.feito && x.tipo==='reclass'; });
+  if(!lista.length) return;
+  var dups = lista.filter(function(x){ return x.dup; }).length;
+  var t = lista.reduce(function(a,x){return a+x.peso;},0)/1000;
+  if(!confirm('Reclassificar '+lista.length+' perna(s) como Coleta MP ('+N(t,2)+' t)?'+(dups?'\n\nATENÇÃO: '+dups+' com possível duplicidade — a carga pode já estar contada em outra coleta.':'')+'\n\nO valor sai de “Frete Retorno” e passa a contar em MP (no mês do carregamento).')) return;
+  var quando=new Date().toISOString(), por=(window.FB_SYNC&&FB_SYNC.userName)||'', log=[];
+  lista.forEach(function(x){
+    var r=DB[x.idx]; if(!r) return;
+    r._mp_reclass = (r._mp_reclass||[]).concat([{perna:x.legado?0:x.perna+1, tipo_anterior:x.tipoAtual, em:quando}]);
+    if(x.legado){ r.tipo_ret='MP'; }
+    else {
+      var p=r.fretes_retorno[x.perna]; if(!p) return;
+      p.tipo='MP'; delete p.mp_auditado;
+      r.tipo_ret = r.fretes_retorno[0].tipo || r.tipo_ret;
+    }
+    x.feito='Reclassificada';
+    log.push(r.placa+' '+FD(r.dt_carg)+' perna '+(x.legado?'única':x.perna+1)+': '+x.tipoAtual+' → MP · '+N(x.peso,0)+' kg · R$ '+x.valor.toFixed(2));
+  });
+  mpAudGravar('reclassificação de '+log.length+' perna(s)', log);
+  toast('✅ '+log.length+' perna(s) reclassificada(s) como Coleta MP — '+N(t,2)+' t passam a contar em MP','success');
+  mpAudRender();
+}
+function mpAudManter(i){
+  var x=MPAUD.itens[i]; if(!x) return; var r=DB[x.idx]; if(!r) return;
+  if(x.legado) r._mp_auditado_flat='retorno'; else if(r.fretes_retorno[x.perna]) r.fretes_retorno[x.perna].mp_auditado='retorno';
+  x.feito='Mantida como Frete Retorno';
+  mpAudGravar('mantida como frete retorno', [r.placa+' '+FD(r.dt_carg)+' perna '+(x.legado?'única':x.perna+1)]);
+  mpAudRender();
+}
+function mpAudColetaOk(i){
+  var x=MPAUD.itens[i]; if(!x) return; var r=DB[x.idx]; if(!r) return;
+  if(!confirm('Marcar a coleta de '+r.placa+' ('+FD(r.dt_carg)+') como conferida, sem restaurar? Ela deixa de aparecer na auditoria.')) return;
+  r._mp_aud_coleta_ok = new Date().toISOString(); x.feito='Conferida (sem restaurar)';
+  mpAudGravar('coleta conferida sem restaurar', [r.placa+' '+FD(r.dt_carg)]);
+  mpAudRender();
+}
+function mpAudRestaurarColeta(i){
+  var x=MPAUD.itens[i]; if(!x) return; var r=DB[x.idx]; if(!r) return;
+  var peso=parseFloat((g('mpaud-peso-'+i)||{}).value)||0, valor=Math.round((parseFloat((g('mpaud-valor-'+i)||{}).value)||0)*100)/100;
+  if(!(peso>0) || !(valor>0)){ toast('Informe o peso (kg) e o valor (R$) da coleta para restaurá-la','error'); return; }
+  var dup = mpAudDuplicada(r, {peso:peso});
+  if(!confirm('Restaurar a coleta de MP de '+r.placa+' ('+FD(r.dt_carg)+', '+(r.destino_cidade||'')+'): '+N(peso,0)+' kg · '+R(valor)+'?'+(dup?'\n\nATENÇÃO: já existe coleta MP parecida: '+dup:'')+'\n\nEla entra como 1ª perna da própria viagem; o frete retorno atual passa a ser a 2ª.')) return;
+  var coleta = {coleta_mp:true, tipo:'MP', cidade:String(r.destino_cidade||'').toUpperCase(), uf:r.destino_uf||'', produto:String(r.mp_tipo||'').toUpperCase(),
+    peso:peso, vl_total:valor, vton:(freteVtonDe(valor,peso)||0), km_final:'', pagamento:'', conta:''};
+  var pernas = [coleta].concat(r.fretes_retorno.map(function(p){ return Object.assign({}, p); }));
+  var antes = {tipo_ret:r.tipo_ret, vl_total:r.vl_total, peso_ret:r.peso_ret};
+  mConsolidarPernas(r, pernas);
+  r._mp_coleta_restaurada = {em:new Date().toISOString(), peso:peso, valor:valor, antes:antes};
+  x.feito='Coleta restaurada'; x.peso=peso; x.valor=valor;
+  mpAudGravar('coleta restaurada', [r.placa+' '+FD(r.dt_carg)+' · '+N(peso,0)+' kg · R$ '+valor.toFixed(2)]);
+  toast('✅ Coleta de '+r.placa+' restaurada — '+N(peso/1000,2)+' t de MP voltam a contar','success');
+  mpAudRender();
+}
+// Aviso no lançamento: perna com cara de coleta de MP marcada como Frete Retorno.
+function mpAudConfirmarPernas(pernas){
+  var dic = mpAudProdutosMP();
+  for(var i=0;i<(pernas||[]).length;i++){
+    var p=pernas[i];
+    if(!p || p.tipo==='MP' || !p.tipo || p.mp_auditado==='retorno') continue;
+    var mProd=mpAudEhProdutoMP(p.produto, dic), mFab=mpAudEhFabrica(p.cidade);
+    if(!mProd && !mFab) continue;
+    var ok = confirm('Frete Retorno '+(i+1)+' — '+(mProd?'produto “'+p.produto+'”':'destino '+p.cidade)+' parece COLETA DE MP.\n\nComo “Frete Retorno”, ele NÃO entra nos totais de MP.\n\nOK = manter como Frete Retorno\nCancelar = voltar e trocar o Tipo para “Coleta MP”');
+    if(!ok){ mDestacarPerna(i); return false; }
+    p.mp_auditado='retorno';
+  }
+  return true;
 }
 function kbToggleSemPA(v){ var el=g('kb-situacao'); if(el){ el.value = v ? 'sem_pa' : ''; } renderKanban(); }
 // (19/11) Viagem em andamento que ainda tem frete retorno por fechar: perna aberta,
@@ -9933,6 +10181,7 @@ function openModal(idx){
     var pernaMigrada = (typeof mMigrarPernaAntiga==='function') ? mMigrarPernaAntiga(r) : null;
     window._pernasRetorno = pernaMigrada ? [pernaMigrada] : [mPernaVazia()];
   }
+  mMarcarPernaColeta(r, window._pernasRetorno);
 
   g('m-km-final').value   = r.km_final || '';
 
@@ -10099,6 +10348,16 @@ function mPernaVazia(){
 }
 // Migra o formato antigo (campos soltos no registro) pra uma perna única — usado só
 // pra abrir viagens antigas, criadas antes de existir múltiplas pernas.
+// (03/12) Numa viagem de Coleta de MP, a 1ª perna É a coleta: fica marcada
+// (coleta_mp), com tipo travado em MP e produto = tipo de MP. Novas pernas
+// (frete retorno depois da coleta) entram a partir da 2ª.
+function mMarcarPernaColeta(r, pernas){
+  if(!r || !r.is_coleta_mp || !pernas || !pernas.length) return;
+  var p = pernas[0];
+  if(p.tipo && p.tipo!=='MP') return;   // perna já sobrescrita por outro tipo: não reclassifica (ver conferência)
+  p.tipo = 'MP'; p.coleta_mp = true;
+  if(!String(p.produto||'').trim() && r.mp_tipo) p.produto = String(r.mp_tipo).toUpperCase();
+}
 function mMigrarPernaAntiga(r){
   if(!r.dest_ret_cidade && !r.tipo_ret) return null;
   return {
@@ -10173,6 +10432,7 @@ function mReabrirPerna(i){
   toast('Frete Retorno '+(i+1)+' reaberto — volta a aparecer como pendente até ser fechado de novo.','success');
 }
 function mRemoverPerna(idx){
+  if(window._pernasRetorno[idx] && window._pernasRetorno[idx].coleta_mp){ toast('A perna da coleta de MP não pode ser removida.','error'); return; }
   if(window._pernasRetorno.length<=1){ toast('Precisa ter pelo menos uma perna — pra remover tudo, mude "Teve Retorno?" para Não.','error'); return; }
   window._pernasRetorno.splice(idx,1);
   mRenderPernas();
@@ -10190,6 +10450,7 @@ function mColherPernasDaTela(){
 }
 function mPernaCampoMudou(idx, campo){
   mColherPernasDaTela();
+  if(campo==='tipo' || campo==='produto' || campo==='cidade'){ try{ delete window._pernasRetorno[idx].mp_auditado; }catch(e){} }
   if(campo==='tipo' && window._pernasRetorno[idx].tipo==='MP'){
     // Coleta MP não tem forma de pagamento/conta (receita interna, sem fluxo de
     // caixa) — limpa qualquer valor residual de quando a perna era de outro tipo,
@@ -10280,17 +10541,18 @@ function mRenderPernas(){
     var _stP = pernaStatus(p, modalIdx>=0?DB[modalIdx]:null);
     return '<div class="rec-panel" id="m-perna-'+i+'-box" style="padding:14px 16px;margin-bottom:12px;border-left:3px solid '+(_stP==='fechada'?'var(--gd)':'#f59e0b')+'">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
-        +'<div style="font-weight:700;color:var(--gd);font-size:12px">Frete Retorno '+(i+1)+mPernaStatusPill(p)+'</div>'
+        +'<div style="font-weight:700;color:var(--gd);font-size:12px">'+(p.coleta_mp?'🌾 Coleta de MP (registro da coleta)':'Frete Retorno '+(i+1))+mPernaStatusPill(p)+'</div>'
         +'<div style="display:flex;gap:6px;align-items:center">'
           +(_stP==='pronta' ? '<button type="button" onclick="mFecharPerna('+i+')" title="Marca esta perna como finalizada" style="padding:5px 12px;border-radius:6px;border:none;background:var(--gd);color:#fff;font-size:11px;font-weight:800;cursor:pointer">✓ Fechar perna</button>' : '')
           +(_stP==='fechada' && p.criado_em && !(DB[modalIdx] && DB[modalIdx].dt_desc && DB[modalIdx].dt_base && p.fechada!==true) ? '<button type="button" onclick="mReabrirPerna('+i+')" style="padding:5px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#6b7280;font-size:10.5px;font-weight:700;cursor:pointer">Reabrir</button>' : '')
-          +(window._pernasRetorno.length>1 ? '<button type="button" class="btn-danger-sm" onclick="mRemoverPerna('+i+')">Remover</button>' : '')
+          +(window._pernasRetorno.length>1 && !p.coleta_mp ? '<button type="button" class="btn-danger-sm" onclick="mRemoverPerna('+i+')">Remover</button>' : '')
         +'</div>'
       +'</div>'
+      +(p.coleta_mp ? '<div style="font-size:10.5px;color:#6b7280;margin:-4px 0 8px">Esta perna é a própria coleta. Para lançar um frete retorno depois dela, use <b>“+ Adicionar outro Frete Retorno”</b> — não altere esta perna.</div>' : '')
       +'<div class="fg g4">'
         +'<div class="form-grp"><label class="form-lbl">Cidade Retorno <span class="req">*</span></label><input type="text" class="form-ctrl" id="m-perna-'+i+'-cidade" list="m-cidade-retorno-list" value="'+(p.cidade||'')+'" oninput="this.value=this.value.toUpperCase()" onblur="mPernaCidadeMudou('+i+')"></div>'
         +'<div class="form-grp"><label class="form-lbl">UF Retorno <span class="req">*</span></label><select class="form-ctrl" id="m-perna-'+i+'-uf" onchange="mPernaCampoMudou('+i+',\'uf\')">'+mUfOptions(p.uf)+'</select></div>'
-        +'<div class="form-grp"><label class="form-lbl">Tipo <span class="req-fech" title="Opcional no lançamento — exigido só para fechar a perna" style="font-weight:600;text-transform:none;letter-spacing:0;color:#92400e;font-size:9.5px">(exigido p/ fechar)</span></label><select class="form-ctrl" id="m-perna-'+i+'-tipo" onchange="mPernaCampoMudou('+i+',\'tipo\')"><option value="">—</option><option value="Retorno"'+(p.tipo==='Retorno'?' selected':'')+'>Frete Retorno</option><option value="MP"'+(p.tipo==='MP'?' selected':'')+'>Coleta MP</option><option value="Outros"'+(p.tipo==='Outros'?' selected':'')+'>Outros</option></select></div>'
+        +'<div class="form-grp"><label class="form-lbl">Tipo <span class="req-fech" title="Opcional no lançamento — exigido só para fechar a perna" style="font-weight:600;text-transform:none;letter-spacing:0;color:#92400e;font-size:9.5px">(exigido p/ fechar)</span></label><select class="form-ctrl" id="m-perna-'+i+'-tipo"'+(p.coleta_mp?' disabled title="A perna da coleta é sempre Coleta MP"':'')+' onchange="mPernaCampoMudou('+i+',\'tipo\')"><option value="">—</option><option value="Retorno"'+(p.tipo==='Retorno'?' selected':'')+'>Frete Retorno</option><option value="MP"'+(p.tipo==='MP'?' selected':'')+'>Coleta MP</option><option value="Outros"'+(p.tipo==='Outros'?' selected':'')+'>Outros</option></select></div>'
         +'<div class="form-grp"><label class="form-lbl">Peso Retorno (kg) <span class="req-fech" title="Opcional no lançamento — exigido só para fechar a perna" style="font-weight:600;text-transform:none;letter-spacing:0;color:#92400e;font-size:9.5px">(exigido p/ fechar)</span></label><input type="number" class="form-ctrl" id="m-perna-'+i+'-peso" min="0" value="'+(p.peso||'')+'" onblur="corrigirPesoMilhar(this);mPernaCampoMudou('+i+',\'peso\')"></div>'
       +'</div>'
       +'<div class="fg g2" style="margin-top:8px">'
@@ -10474,6 +10736,12 @@ function mConsolidarPernas(r, pernas){
 // classifica a receita (Retorno/Outros → frete retorno; MP → coleta MP).
 function saveEtapa2SoPernas(){
   var r = DB[modalIdx]; if(!r) return;
+  mColherPernasDaTela();
+  if(r && r.is_coleta_mp){
+    var _pc = (window._pernasRetorno||[])[0];
+    if(_pc && _pc.coleta_mp && _pc.tipo!=='MP'){ mDestacarPerna(0); toast('A 1ª perna é a própria coleta de MP e precisa continuar como “Coleta MP”. Para o frete retorno, adicione outra perna.','error'); return; }
+  }
+
   if(g('m-ret').value!=='Sim'){ toast('Para lançar frete retorno, marque “Teve Retorno? = Sim”','error'); return; }
   mColherPernasDaTela();
   var pernas = window._pernasRetorno || [];
@@ -10493,6 +10761,7 @@ function saveEtapa2SoPernas(){
       if(_a+_f > _t+0.01){ toast(rot+': adiantamento + pagamento ('+R(_a+_f)+') é maior que o valor do frete ('+R(_t)+')','error'); return; }
     }
   }
+  if(!mpAudConfirmarPernas(pernas)) return;
   var _errKmP = hodRegraNovaVale(r) ? mPernasErroHodometro(pernas, parseFloat(r.km_saida)||0) : null;
   if(_errKmP){ mDestacarPerna(_errKmP.i); toast(_errKmP.msg,'error'); return; }
   r.retorno = 'Sim';
@@ -10523,6 +10792,12 @@ function saveEtapa2(soPernas){
   setTimeout(function(){ window._saveEtapa2EmAndamento = false; }, 2000);
   if(soPernas===true) return saveEtapa2SoPernas();
   const r=DB[modalIdx];
+  mColherPernasDaTela();
+  if(r && r.is_coleta_mp){
+    var _pc = (window._pernasRetorno||[])[0];
+    if(_pc && _pc.coleta_mp && _pc.tipo!=='MP'){ mDestacarPerna(0); toast('A 1ª perna é a própria coleta de MP e precisa continuar como “Coleta MP”. Para o frete retorno, adicione outra perna.','error'); return; }
+  }
+
   const dtd=g('m-dtd').value,dtb=g('m-dtb').value,ret=g('m-ret').value;
   if(!dtd||!dtb){toast('Preencha Data Descarga e Data Chegada Base','error');return;}
   // Motorista é obrigatório pra finalizar QUALQUER viagem — inclusive as que já estavam
@@ -10569,10 +10844,10 @@ function saveEtapa2(soPernas){
         mDestacarPerna(i);
         toast('Não é possível concluir: o Frete Retorno '+(i+1)+(p.cidade?' ('+String(p.cidade).toUpperCase()+(p.uf?'/'+p.uf:'')+')':'')+' está '+PERNA_ST_LABEL[pernaStatus(p)].toLowerCase()+' — falta: '+_falta.join(', ')+'. Feche a perna ou use “Salvar fretes retorno (sem concluir)”.','error'); return;
       }
-      if(!p.produto || !String(p.produto).trim()){
+      if(!p.coleta_mp && (!p.produto || !String(p.produto).trim())){
         toast('Preencha o Produto Transportado do Frete Retorno '+(i+1),'error'); return;
       }
-      if(!parseFloat(p.km_final)){
+      if(!p.coleta_mp && !parseFloat(p.km_final)){   // (03/12) a perna da coleta de MP não tem hodômetro
         toast('Preencha o Km Final (hodômetro) do Frete Retorno '+(i+1),'error'); return;
       }
       if(p.tipo!=='MP'){
@@ -10583,6 +10858,7 @@ function saveEtapa2(soPernas){
         if(_a+_f > _t+0.01){ toast('Frete Retorno '+(i+1)+': adiantamento + pagamento ('+R(_a+_f)+') é maior que o valor do frete ('+R(_t)+')','error'); return; }
       }
     }
+    if(!mpAudConfirmarPernas(pernas)) return;
     // (13/11) Concluir a viagem fecha todas as pernas (todas já validadas completas).
     pernas.forEach(function(p){ if(p.criado_em && p.fechada!==true){ p.fechada = true; } });
     mConsolidarPernas(r, pernas);
@@ -30881,9 +31157,8 @@ var EXEC = {
     var ab=abast.filter(function(r){return !mes||(r.mes===mn&&r.ano===ay);});
 
     var re=s.reduce(function(a,r){return a+receitaEntregaViagem(r);},0);
-    var rr=s.filter(function(r){return(r.tipo_ret||'')==='Retorno'||(r.tipo_ret||'')==='Outros';}).reduce(function(a,r){return a+(r.vl_total||0);},0);
-    var rm=s.filter(function(r){return(r.tipo_ret||'')==='MP';}).reduce(function(a,r){return a+(r.vl_total||0);},0);
-    var ro=s.filter(function(r){return r.tipo_ret&&r.tipo_ret!=='Retorno'&&r.tipo_ret!=='MP'&&r.tipo_ret!=='Outros';}).reduce(function(a,r){return a+(r.vl_total||0);},0);
+    var _rt=retornoSomaPorTipo(s);   // (03/12) por perna
+    var rr=_rt.retorno, rm=_rt.mp, ro=_rt.outros;
     var rft=f.reduce(function(a,r){return a+(r.vfr||0);},0);
     var rp=re+rr+rm+ro,rt=rp+rft;
     var tp=s.reduce(function(a,r){return a+(r.peso_ent||0)/1000;},0);
