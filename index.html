@@ -85,7 +85,9 @@ if(location.protocol!=='file:'){
     // sincroniza Frete/Financeiro/Frota (interceptação de localStorage.setItem/
     // getItem + push/pull no Firebase) passa a cobrir Jornada automaticamente,
     // sem precisar de nenhum código novo de sincronização.
-    'raguife_jornada_v1'
+    'raguife_jornada_v1',
+    // (14/12) KM diário do rastreador (BDV vFleets) e controle de trocas por km.
+    'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1'
   ];
   // Propositalmente NÃO sincronizadas (são específicas de cada computador/sessão,
   // não dado compartilhado da empresa): raguife_session (login atual),
@@ -3133,6 +3135,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
         <div class="sb-child" id="sbch-mnt-forns"  onclick="selectModule('manutencao','mnt-forns')"><div class="sb-dot"></div><span>Fornecedores</span></div>
         <div class="sb-child" id="sbch-mnt-marcas" onclick="selectModule('manutencao','mnt-marcas')"><div class="sb-dot"></div><span>Marca/Modelo</span></div>
         <div class="sb-child" id="sbch-mnt-leve"   onclick="selectModule('manutencao','mnt-leve')"><div class="sb-dot"></div><span>Frota Leve</span></div>
+        <div class="sb-child" id="sbch-mnt-trocas" onclick="selectModule('manutencao','mnt-trocas')"><div class="sb-dot"></div><span>KM e Trocas</span></div>
         <div class="sb-child" id="sbch-mnt-import" onclick="selectModule('manutencao','mnt-import')"><div class="sb-dot"></div><span>Importar</span></div>
       </div>
     </div>
@@ -4160,6 +4163,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
     <button class="subtab-btn"        id="mnt-btn-forns"  onclick="mntTab('forns')">🏭 Fornecedores</button>
     <button class="subtab-btn"        id="mnt-btn-marcas" onclick="mntTab('marcas')">🔖 Marca/Modelo</button>
     <button class="subtab-btn"        id="mnt-btn-leve"   onclick="mntTab('leve')">🚗 Frota Leve</button>
+    <button class="subtab-btn"        id="mnt-btn-trocas" onclick="mntTab('trocas')">🛢️ KM e Trocas</button>
     <button class="subtab-btn"        id="mnt-btn-import" onclick="mntTab('import')">📥 Importar</button>
   </div>
   <div id="mnt-panel-dash" style="display:none;flex-direction:column;gap:16px;padding:20px 24px">
@@ -4620,6 +4624,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
     </div>
 
   </div>
+  <div id="mnt-panel-trocas" style="display:none;flex-direction:column;gap:14px;padding:20px 24px"></div>
   <div id="mnt-panel-import" style="display:none;flex-direction:column;gap:16px;padding:20px 24px">
 
     <!-- Header -->
@@ -27703,7 +27708,7 @@ function abastPopFiltros(){
 // ── Tabs ────────────────────────────────────────────────────
 // ── MANUTENÇÃO — Tab switcher ────────────────────────────────
 function mntTab(tab){
-  ['dash','placas','forns','marcas','leve','import'].forEach(function(t){
+  ['dash','placas','forns','marcas','leve','trocas','import'].forEach(function(t){
     var p = document.getElementById('mnt-panel-'+t);
     var b = document.getElementById('mnt-btn-'+t);
     if(p) p.style.display = (t===tab) ? 'flex' : 'none';
@@ -27716,7 +27721,258 @@ function mntTab(tab){
   if(tab==='marcas') { if(typeof mntRenderMarcas ==='function') setTimeout(mntRenderMarcas, 30); }
   if(tab==='leve')   { if(typeof mntRenderLeve   ==='function') setTimeout(mntRenderLeve,   30); }
   if(tab==='import') { if(typeof mntRenderImportHist==='function') setTimeout(mntRenderImportHist, 30); }
+  if(tab==='trocas') { setTimeout(trcRender, 30); }
 }
+
+// ══ (14/12) KM DIÁRIO (BDV vFleets) E CONTROLE DE TROCAS POR KM ══════════════
+// Fonte do KM: Boletim Diário do Veículo (vFleets) — Hodômetro Final de cada placa
+// em cada dia. Cada dia importado substitui o mesmo dia (nunca soma), então a
+// importação pode ser repetida sem duplicar. Leitura menor que a anterior ou salto
+// impossível fica marcada como suspeita e não vira o "KM atual".
+// Bases: raguife_km_diario_v1 {placas:{PLACA:{prefixo,uo,dias:{'AAAA-MM-DD':[hodIniKm,hodFimKm,distKm,consumoL,suspeito]}}},imports:[]}
+//        raguife_mnt_trocas_cfg_v1 {itens:[{id,nome,km}],proximoPct,excecoes:[{tipo:'placa'|'cat',chave,item,km}],hist:[]}
+//        raguife_mnt_trocas_v1 {trocas:[{id,placa,item,data,km,obs,em,por}]}
+var KMD_KEY='raguife_km_diario_v1', TRC_KEY='raguife_mnt_trocas_v1', TRC_CFG_KEY='raguife_mnt_trocas_cfg_v1';
+var KMD_SALTO_MAX = 2500; // km/dia acima disso = leitura suspeita
+var TRC_CFG_PADRAO = {itens:[{id:'oleo',nome:'Óleo do motor e filtros',km:25000},{id:'diferencial',nome:'Óleo do diferencial',km:100000},{id:'pneus',nome:'Pneus',km:100000}], proximoPct:10, excecoes:[], hist:[]};
+var TRCUI = {busca:'', status:'', cfgAba:'intervalos'};
+function kmdJ(k, def){ try{ var v=JSON.parse(localStorage.getItem(k)||'null'); return v||def; }catch(e){ return def; } }
+function kmdLoad(){ var d=kmdJ(KMD_KEY,{}); if(!d.placas) d.placas={}; if(!d.imports) d.imports=[]; return d; }
+function kmdSave(d){ try{ localStorage.setItem(KMD_KEY, JSON.stringify(d)); return true; }catch(e){ toast('Sem espaço no navegador para gravar o KM diário','error'); return false; } }
+function trcCfg(){ var c=kmdJ(TRC_CFG_KEY,null); if(!c||!Array.isArray(c.itens)||!c.itens.length) c=JSON.parse(JSON.stringify(TRC_CFG_PADRAO)); if(!Array.isArray(c.excecoes)) c.excecoes=[]; if(!Array.isArray(c.hist)) c.hist=[]; if(!(c.proximoPct>0)) c.proximoPct=10; return c; }
+function trcCfgSave(c){ try{ localStorage.setItem(TRC_CFG_KEY, JSON.stringify(c)); }catch(e){} }
+function trcLoad(){ var t=kmdJ(TRC_KEY,{}); if(!Array.isArray(t.trocas)) t.trocas=[]; return t; }
+function trcSave(t){ try{ localStorage.setItem(TRC_KEY, JSON.stringify(t)); }catch(e){} }
+function kmdUser(){ try{ return (window.FB_SYNC&&FB_SYNC._lockNomeAtual&&FB_SYNC._lockNomeAtual()) || (JSON.parse(localStorage.getItem('raguife_session')||'{}').name) || ''; }catch(e){ return ''; } }
+function kmdLog(acao, det){ try{ if(window.FB_SYNC&&FB_SYNC.registrarLog) FB_SYNC.registrarLog(acao, det); }catch(e){} }
+function kmdPlaca(x){ var s=String(x==null?'':x).toUpperCase(); var m=s.match(/[A-Z]{3}-?\d[A-Z0-9]\d{2}/); return m ? m[0].replace('-','') : s.replace(/[^A-Z0-9]/g,''); }
+function kmdData(x){ var s=String(x==null?'':x).trim(); var m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[1]+'-'+m[2]+'-'+m[3]; m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2); return ''; }
+// Número em texto do vFleets ("834611,35 Km", "1.052.839,76 Km") ou número puro.
+function kmdNum(x){ if(x==null||x==='') return null; if(typeof x==='number') return isFinite(x)?x:null; var s=String(x).replace(/[^\d,.\-]/g,''); if(!s) return null; if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.'); var v=parseFloat(s); return isFinite(v)?v:null; }
+function kmdHoje(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function kmdOntem(){ var d=new Date(); d.setDate(d.getDate()-1); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function kmdFrotaInfo(placa){ var f=(typeof DB_FROTA!=='undefined'?DB_FROTA:[]).find(function(v){ return kmdPlaca(v.id||v.cavalo)===placa; }); return f||null; }
+
+// Importa linhas do BDV. Cada item: {placa, dia, hodometroInicial, hodometroFinal, distancia, consumoCombustivel, prefixo, uoNome}.
+// opts.metros=true quando os valores vêm crus da tela/API do vFleets (metros e mL); sem isso, km e litros.
+function kmImportarBDV(lista, opts){
+  opts=opts||{};
+  var d=kmdLoad(), res={linhas:0, dias:{}, gravados:0, substituidos:0, suspeitos:[], semCadastro:[], ignorados:0};
+  var div = opts.metros ? 1000 : 1;
+  (lista||[]).forEach(function(r){
+    var placa=kmdPlaca(r.placa), dia=kmdData(r.dia);
+    var hf=kmdNum(r.hodometroFinal); var hi=kmdNum(r.hodometroInicial); var dist=kmdNum(r.distancia); var cons=kmdNum(r.consumoCombustivel);
+    if(!placa || !dia || !(hf>0)){ res.ignorados++; return; }
+    hf=Math.round(hf/div*100)/100; hi = hi>0 ? Math.round(hi/div*100)/100 : null;
+    dist = dist!=null ? Math.round(dist/div*100)/100 : (hi!=null ? Math.round((hf-hi)*100)/100 : null);
+    cons = cons!=null ? Math.round(cons/div*100)/100 : null;
+    res.linhas++; res.dias[dia]=1;
+    var P = d.placas[placa] || (d.placas[placa]={dias:{}});
+    if(r.prefixo) P.prefixo=String(r.prefixo); if(r.uoNome) P.uo=String(r.uoNome);
+    // Leitura anterior válida (dia anterior mais próximo)
+    var ant=null; Object.keys(P.dias).sort().forEach(function(k){ if(k<dia && !P.dias[k][4]) ant=P.dias[k]; });
+    var susp = 0;
+    if(ant && hf < ant[1]-1) susp = 'regressao';
+    else if(ant && dist!=null && dist > KMD_SALTO_MAX) susp = 'salto';
+    if(P.dias[dia]) res.substituidos++; else res.gravados++;
+    P.dias[dia] = [hi, hf, dist, cons, susp||0];
+    if(susp) res.suspeitos.push(placa+' '+FD(dia)+' ('+(susp==='regressao'?'hodômetro menor que o anterior':'salto acima de '+KMD_SALTO_MAX+' km')+')');
+    if(!kmdFrotaInfo(placa)) res.semCadastro.push(placa);
+  });
+  var dias=Object.keys(res.dias).sort();
+  d.imports.unshift({em:new Date().toISOString(), por:kmdUser(), fonte:opts.fonte||'BDV vFleets', dias:dias, n:res.linhas});
+  d.imports = d.imports.slice(0,200);
+  if(!kmdSave(d)) return res;
+  kmdLog('KM diário importado ('+(opts.fonte||'BDV vFleets')+')', dias.map(FD).join(', ')+' · '+res.linhas+' placas · '+res.suspeitos.length+' suspeita(s)');
+  try{ if(document.getElementById('mnt-panel-trocas') && document.getElementById('mnt-panel-trocas').style.display!=='none') trcRender(); }catch(e){}
+  res.dias = dias;
+  return res;
+}
+window.kmImportarBDV = kmImportarBDV;
+
+// CSV exportado do BDV: cabeçalhos pelo nome (Placa, Prefixo, Uo, Dia, Distância Percorrida, Hodômetro Final...).
+function kmdParseCSV(txt){
+  txt=String(txt||'').replace(/^﻿/,'');
+  var linhas=txt.split(/\r?\n/).filter(function(l){ return l.trim(); }); if(linhas.length<2) return [];
+  var sep = (linhas[0].split(';').length >= linhas[0].split(',').length) ? ';' : ',';
+  function split(l){ var out=[],cur='',q=false; for(var i=0;i<l.length;i++){ var c=l[i]; if(c==='"'){ if(q&&l[i+1]==='"'){cur+='"';i++;} else q=!q; } else if(c===sep&&!q){ out.push(cur); cur=''; } else cur+=c; } out.push(cur); return out; }
+  var H=split(linhas[0]).map(function(h){ return mpAudNorm(h); });
+  function ix(re){ for(var i=0;i<H.length;i++) if(re.test(H[i])) return i; return -1; }
+  var iP=ix(/^PLACA/), iPre=ix(/^PREFIXO/), iUo=ix(/^UO/), iD=ix(/^DIA|^DATA/), iHF=ix(/HODOMETRO FINAL/), iHI=ix(/HODOMETRO INICIAL/), iDist=ix(/DISTANCIA/), iC=ix(/^CONSUMO DE COMBUSTIVEL|^CONSUMO COMBUSTIVEL/);
+  if(iP<0 || iHF<0) return null;
+  return linhas.slice(1).map(function(l){ var c=split(l); return {placa:c[iP], prefixo:iPre>=0?c[iPre]:'', uoNome:iUo>=0?c[iUo]:'', dia:iD>=0?c[iD]:'', hodometroFinal:c[iHF], hodometroInicial:iHI>=0?c[iHI]:null, distancia:iDist>=0?c[iDist]:null, consumoCombustivel:iC>=0?c[iC]:null}; });
+}
+function kmdImportarArquivo(inp){
+  var f=inp.files&&inp.files[0]; if(!f) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var rows=kmdParseCSV(rd.result); inp.value='';
+    if(rows===null){ toast('Arquivo sem as colunas Placa e Hodômetro Final — exporte o CSV do Boletim Diário do Veículo','error'); return; }
+    var semDia = rows.filter(function(r){ return !kmdData(r.dia); }).length;
+    if(semDia && rows.length){ var dia=prompt('O arquivo não traz a data de cada linha. Informe o dia do boletim (dd/mm/aaaa):', FD(kmdOntem())); var dd=kmdData(dia); if(!dd) return; rows.forEach(function(r){ if(!kmdData(r.dia)) r.dia=dd; }); }
+    var res=kmImportarBDV(rows,{fonte:'CSV BDV · '+f.name});
+    trcMostrarResultado(res);
+  };
+  rd.readAsText(f, 'utf-8');
+}
+function trcMostrarResultado(res){
+  var msg='KM importado: '+res.linhas+' placa(s) · dia(s) '+(res.dias||[]).map(FD).join(', ')+(res.substituidos?' · '+res.substituidos+' substituída(s)':'')+(res.suspeitos.length?' · '+res.suspeitos.length+' suspeita(s)':'');
+  toast(msg, res.suspeitos.length?'warning':'success');
+  if(res.suspeitos.length || res.semCadastro.length) alert(msg+(res.suspeitos.length?'\n\nLeituras suspeitas (não viram KM atual):\n- '+res.suspeitos.join('\n- '):'')+(res.semCadastro.length?'\n\nPlacas fora do cadastro de frota: '+res.semCadastro.join(', '):''));
+  trcRender();
+}
+
+// KM atual = última leitura não suspeita
+function kmAtual(placa, d){ d=d||kmdLoad(); var P=d.placas[placa]; if(!P) return null; var ks=Object.keys(P.dias).sort(); for(var i=ks.length-1;i>=0;i--){ var v=P.dias[ks[i]]; if(!v[4] && v[1]>0) return {km:v[1], dia:ks[i]}; } return null; }
+// Hodômetro no fim de um dia (ou a leitura mais próxima antes dele)
+function kmNoDia(placa, dia, d){ d=d||kmdLoad(); var P=d.placas[placa]; if(!P) return null; var best=null; Object.keys(P.dias).sort().forEach(function(k){ var v=P.dias[k]; if(k<=dia && !v[4] && v[1]>0) best={km:v[1], dia:k}; }); return best; }
+function trcIntervalo(cfg, placa, cat, itemId){
+  var e=cfg.excecoes.find(function(x){ return x.item===itemId && x.tipo==='placa' && kmdPlaca(x.chave)===placa; });
+  if(!e && cat) e=cfg.excecoes.find(function(x){ return x.item===itemId && x.tipo==='cat' && mpAudNorm(x.chave)===mpAudNorm(cat); });
+  if(e) return {km:+e.km, origem:e.tipo==='placa'?'veículo':'categoria'};
+  var it=cfg.itens.find(function(i){ return i.id===itemId; }); return {km:it?+it.km:0, origem:'padrão'};
+}
+function trcUltima(trocas, placa, itemId){ var u=null; trocas.forEach(function(t){ if(t.placa===placa && t.item===itemId && t.km>0){ if(!u || t.data>u.data || (t.data===u.data && t.km>u.km)) u=t; } }); return u; }
+function trcSituacao(placa, itemId, ctx){
+  var cfg=ctx.cfg, at=ctx.atual, cat=ctx.cat;
+  var iv=trcIntervalo(cfg, placa, cat, itemId), ult=trcUltima(ctx.trocas, placa, itemId);
+  if(!ult) return {st:'sem', iv:iv};
+  var prox=ult.km+iv.km; if(!at) return {st:'semkm', iv:iv, ult:ult, prox:prox};
+  var falta=prox-at.km, lim=iv.km*cfg.proximoPct/100;
+  return {st: falta<0?'vencido':(falta<=lim?'proximo':'ok'), iv:iv, ult:ult, prox:prox, falta:falta, rodado:at.km-ult.km};
+}
+function trcVeiculos(d){
+  var set={}, out=[];
+  (typeof DB_FROTA!=='undefined'?DB_FROTA:[]).forEach(function(v){ if(v.ativo===false) return; var p=kmdPlaca(v.id||v.cavalo); if(p&&!set[p]){ set[p]=1; out.push({placa:p, cat:v.tipo||'', op:v.op||'', prefixo:''}); } });
+  Object.keys(d.placas).forEach(function(p){ if(!set[p]){ set[p]=1; out.push({placa:p, cat:'', op:'', prefixo:d.placas[p].prefixo||'', foraCadastro:true}); } else { var o=out.find(function(x){return x.placa===p;}); if(o) o.prefixo=d.placas[p].prefixo||''; } });
+  return out;
+}
+var TRC_ST = {vencido:['Vencido','#fee2e2','#991b1b'], proximo:['Próximo','#fef3c7','#92400e'], ok:['Em dia','#dcfce7','#166534'], sem:['Sem última troca','#f3f4f6','#6b7280'], semkm:['Sem KM','#f3f4f6','#6b7280']};
+function trcRender(){
+  var host=document.getElementById('mnt-panel-trocas'); if(!host) return;
+  var d=kmdLoad(), cfg=trcCfg(), T=trcLoad(), veics=trcVeiculos(d);
+  var ultImp=d.imports[0], diasImp={}; Object.keys(d.placas).forEach(function(p){ Object.keys(d.placas[p].dias).forEach(function(k){ diasImp[k]=1; }); });
+  var ultimoDia=Object.keys(diasImp).sort().pop()||'';
+  var ontemOk=!!diasImp[kmdOntem()];
+  var faltando=[]; if(ultimoDia){ var dt=new Date(ultimoDia+'T12:00:00'); for(var i=0;i<15;i++){ dt.setDate(dt.getDate()+1); var k=dt.toISOString().slice(0,10); if(k>kmdOntem()) break; if(!diasImp[k]) faltando.push(k); } }
+  var linhas=veics.map(function(v){ var at=kmAtual(v.placa,d); var ctx={cfg:cfg, atual:at, cat:v.cat, trocas:T.trocas}; var it=cfg.itens.map(function(i){ return trcSituacao(v.placa,i.id,ctx); }); var pior=['vencido','proximo','ok','semkm','sem'].find(function(s){ return it.some(function(x){return x.st===s;}); })||'sem'; return {v:v, at:at, it:it, pior:pior}; });
+  var cnt={vencido:0,proximo:0,ok:0,sem:0}; linhas.forEach(function(l){ l.it.forEach(function(x){ if(cnt[x.st]!=null) cnt[x.st]++; }); });
+  var busca=mpAudNorm(TRCUI.busca);
+  var vis=linhas.filter(function(l){ if(busca && (l.v.placa+' '+mpAudNorm(l.v.cat)+' '+mpAudNorm(l.v.prefixo)).indexOf(busca)<0) return false; if(TRCUI.status && !l.it.some(function(x){ return x.st===TRCUI.status; })) return false; return true; });
+  var ord={vencido:0,proximo:1,ok:2,semkm:3,sem:4}; vis.sort(function(a,b){ return (ord[a.pior]-ord[b.pior]) || (Math.min.apply(null,a.it.map(function(x){return x.falta!=null?x.falta:1e12;}))-Math.min.apply(null,b.it.map(function(x){return x.falta!=null?x.falta:1e12;}))) || a.v.placa.localeCompare(b.v.placa); });
+  var card=function(lbl,val,cor,st){ return '<div onclick="TRCUI.status='+(st?"'"+st+"'":"''")+';trcRender()" style="cursor:pointer;background:#fff;border:1px solid '+(TRCUI.status===st&&st?cor:'#e5e7eb')+';border-radius:10px;padding:12px 14px"><div style="font-size:10px;font-weight:800;color:#6b7280;text-transform:uppercase;letter-spacing:.4px">'+lbl+'</div><div style="font-size:24px;font-weight:800;color:'+cor+'">'+val+'</div></div>'; };
+  var th='padding:8px 10px;text-align:left;font-size:10px;font-weight:800;color:#7c2d12;text-transform:uppercase;letter-spacing:.3px;background:#fff7ed;white-space:nowrap;position:sticky;top:0';
+  var td='padding:8px 10px;font-size:12px;border-top:1px solid #f1f1ee;vertical-align:top;white-space:nowrap';
+  var html='<div style="background:linear-gradient(135deg,#7c2d12,#c2410c);border-radius:12px;padding:14px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
+    +'<div style="flex:1;min-width:220px"><div style="font-size:16px;font-weight:800;color:#fff">🛢️ KM e Trocas</div><div style="font-size:11px;color:rgba(255,255,255,.75)">KM do rastreador (Boletim Diário do Veículo · vFleets) · '+(ultimoDia?'última leitura: <b>'+FD(ultimoDia)+'</b>':'nenhuma leitura importada')+(ultImp?' · importado em '+new Date(ultImp.em).toLocaleString('pt-BR')+(ultImp.por?' por '+kbEsc(ultImp.por):''):'')+'</div></div>'
+    +'<label style="background:#fff;color:#7c2d12;border-radius:6px;padding:7px 12px;font-size:11px;font-weight:800;cursor:pointer">📥 Importar BDV (CSV)<input type="file" accept=".csv,text/csv" style="display:none" onchange="kmdImportarArquivo(this)"></label>'
+    +'<button type="button" onclick="trcAbrirCfg()" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:7px 12px;font-size:11px;font-weight:800;cursor:pointer">⚙ Configurações</button></div>';
+  if(!ontemOk) html+='<div style="background:#fef3c7;border:1px solid #fcd34d;color:#78350f;border-radius:8px;padding:9px 14px;font-size:12px"><b>KM de '+FD(kmdOntem())+' ainda não importado.</b>'+(faltando.length>1?' Dias sem leitura: '+faltando.map(FD).join(', ')+'.':'')+' Exporte o Boletim Diário do Veículo do vFleets com o filtro "Ontem" e importe aqui.</div>';
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">'+card('Veículos',linhas.length,'#1f2937','')+card('Trocas vencidas',cnt.vencido,'#991b1b','vencido')+card('Próximas da troca',cnt.proximo,'#92400e','proximo')+card('Em dia',cnt.ok,'#166534','ok')+card('Itens sem última troca',cnt.sem,'#6b7280','sem')+'</div>';
+  html+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" placeholder="Buscar placa ou categoria" value="'+kbEsc(TRCUI.busca)+'" oninput="TRCUI.busca=this.value;clearTimeout(window._trcT);window._trcT=setTimeout(trcRender,250)" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;width:220px">'+(TRCUI.status?'<button type="button" onclick="TRCUI.status=\'\';trcRender()" style="padding:6px 10px;border:1px solid #d1d5db;background:#fff;border-radius:6px;font-size:11px;cursor:pointer">Limpar filtro: '+TRC_ST[TRCUI.status][0]+' ✕</button>':'')+'<div style="flex:1"></div><span style="font-size:11px;color:#6b7280">Próximo = faltando até '+cfg.proximoPct+'% do intervalo</span></div>';
+  html+='<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;overflow:auto;max-height:70vh"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="'+th+'">Placa</th><th style="'+th+'">Categoria</th><th style="'+th+'">KM atual</th>'+cfg.itens.map(function(i){ return '<th style="'+th+'">'+kbEsc(i.nome)+'</th>'; }).join('')+'<th style="'+th+'"></th></tr></thead><tbody>';
+  html+=vis.map(function(l){
+    return '<tr><td style="'+td+';font-family:\'DM Mono\',monospace;font-weight:800;color:#7c2d12">'+l.v.placa+(l.v.foraCadastro?' <span title="Placa do vFleets fora do cadastro de frota" style="font-size:9px;color:#b45309">●</span>':'')+'</td>'
+      +'<td style="'+td+';color:#4b5563">'+kbEsc(l.v.cat||l.v.prefixo||'—')+'</td>'
+      +'<td style="'+td+'">'+(l.at?'<b>'+N(l.at.km,0)+'</b> km<div style="font-size:10px;color:#9ca3af">'+FD(l.at.dia)+'</div>':'<span style="color:#9ca3af">sem leitura</span>')+'</td>'
+      +l.it.map(function(x){ var s=TRC_ST[x.st]; var info = x.st==='sem' ? 'a cada '+N(x.iv.km,0)+' km' : (x.falta!=null ? (x.falta<0?'passou '+N(-x.falta,0)+' km':'faltam '+N(x.falta,0)+' km') : 'próx. '+N(x.prox,0)+' km');
+        return '<td style="'+td+'"><span style="display:inline-block;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:800;background:'+s[1]+';color:'+s[2]+'">'+s[0]+'</span><div style="font-size:11px;margin-top:3px;color:#374151">'+info+'</div>'+(x.ult?'<div style="font-size:10px;color:#9ca3af">última: '+N(x.ult.km,0)+' km · '+FD(x.ult.data)+(x.iv.origem!=='padrão'?' · intervalo do '+x.iv.origem:'')+'</div>':'')+'</td>'; }).join('')
+      +'<td style="'+td+'"><button type="button" onclick="trcAbrirTroca(\''+l.v.placa+'\')" style="padding:5px 9px;border:1px solid #7c2d12;background:#fff;color:#7c2d12;border-radius:5px;font-size:10.5px;font-weight:700;cursor:pointer">Lançar troca</button></td></tr>';
+  }).join('') + (vis.length?'':'<tr><td colspan="'+(4+cfg.itens.length)+'" style="padding:20px;text-align:center;color:#9ca3af;font-size:12px">Nenhum veículo neste filtro</td></tr>');
+  html+='</tbody></table></div>';
+  host.innerHTML=html;
+}
+// ── Lançar troca ──
+function trcModal(html, w){ var o=document.getElementById('trc-ovl'); if(!o){ o=document.createElement('div'); o.id='trc-ovl'; o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10040;display:flex;align-items:center;justify-content:center;padding:14px'; o.onclick=function(e){ if(e.target===o) trcFechar(); }; document.body.appendChild(o); } o.innerHTML='<div style="background:#fff;border-radius:10px;width:100%;max-width:'+(w||520)+'px;max-height:92vh;overflow:auto;box-shadow:0 12px 44px rgba(0,0,0,.28)">'+html+'</div>'; }
+function trcFechar(){ var o=document.getElementById('trc-ovl'); if(o) o.remove(); }
+function trcCab(t){ return '<div style="background:#7c2d12;color:#fff;padding:12px 18px;display:flex;align-items:center"><div style="flex:1;font-size:14px;font-weight:800">'+t+'</div><button type="button" onclick="trcFechar()" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>'; }
+function trcAbrirTroca(placa){
+  var cfg=trcCfg(), at=kmAtual(placa);
+  var inp='width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;box-sizing:border-box';
+  trcModal(trcCab('Lançar troca · '+placa)+'<div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;font-size:12px">'
+    +'<label>Item<select id="trc-f-item" style="'+inp+'">'+cfg.itens.map(function(i){ return '<option value="'+i.id+'">'+kbEsc(i.nome)+'</option>'; }).join('')+'</select></label>'
+    +'<label>Data da troca<input id="trc-f-data" type="date" value="'+kmdHoje()+'" onchange="trcSugerirKm(\''+placa+'\')" style="'+inp+'"></label>'
+    +'<label>KM na troca<input id="trc-f-km" type="number" step="1" value="'+(at?Math.round(at.km):'')+'" style="'+inp+'"></label>'
+    +'<div id="trc-f-dica" style="font-size:11px;color:#6b7280">'+(at?'KM atual do rastreador: '+N(at.km,0)+' km ('+FD(at.dia)+')':'Sem leitura do rastreador para esta placa — informe o KM.')+'</div>'
+    +'<label>Observação<input id="trc-f-obs" type="text" style="'+inp+'"></label>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" onclick="trcFechar()" style="padding:8px 14px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer">Cancelar</button><button type="button" onclick="trcSalvarTroca(\''+placa+'\')" style="padding:8px 16px;border:none;background:#7c2d12;color:#fff;border-radius:6px;font-weight:800;cursor:pointer">Salvar troca</button></div></div>', 440);
+}
+function trcSugerirKm(placa){ var dia=(document.getElementById('trc-f-data')||{}).value; var k=dia&&kmNoDia(placa,dia); var dica=document.getElementById('trc-f-dica'); if(k){ document.getElementById('trc-f-km').value=Math.round(k.km); if(dica) dica.textContent='KM do rastreador no fim de '+FD(k.dia)+': '+N(k.km,0)+' km'; } else if(dica) dica.textContent='Sem leitura do rastreador até essa data — informe o KM.'; }
+function trcSalvarTroca(placa){
+  var item=document.getElementById('trc-f-item').value, data=document.getElementById('trc-f-data').value, km=parseFloat(document.getElementById('trc-f-km').value), obs=document.getElementById('trc-f-obs').value;
+  if(!data || !(km>0)){ toast('Informe a data e o KM da troca','error'); return; }
+  var at=kmAtual(placa); if(at && km>at.km+50 && data<=at.dia){ if(!confirm('O KM informado ('+N(km,0)+') é maior que o KM do rastreador em '+FD(at.dia)+' ('+N(at.km,0)+'). Salvar assim mesmo?')) return; }
+  var T=trcLoad(); T.trocas.push({id:'trc_'+Date.now().toString(36), placa:placa, item:item, data:data, km:Math.round(km), obs:obs, em:new Date().toISOString(), por:kmdUser()}); trcSave(T);
+  var nome=(trcCfg().itens.find(function(i){return i.id===item;})||{}).nome||item;
+  kmdLog('Troca lançada', placa+' · '+nome+' · '+FD(data)+' · '+N(km,0)+' km');
+  toast('Troca registrada: '+placa+' · '+nome,'success'); trcFechar(); trcRender();
+}
+// ── Configurações: intervalos, exceções e últimas trocas ──
+function trcAbrirCfg(aba){ if(aba) TRCUI.cfgAba=aba; var cfg=trcCfg();
+  var tab=function(id,t){ return '<button type="button" onclick="trcAbrirCfg(\''+id+'\')" style="padding:9px 14px;border:none;border-bottom:2px solid '+(TRCUI.cfgAba===id?'#7c2d12':'transparent')+';background:none;font-weight:800;font-size:12px;color:'+(TRCUI.cfgAba===id?'#7c2d12':'#6b7280')+';cursor:pointer">'+t+'</button>'; };
+  var inp='padding:6px 8px;border:1px solid #d1d5db;border-radius:5px;font-size:12px';
+  var body='';
+  if(TRCUI.cfgAba==='intervalos'){
+    body='<div style="font-size:12px;color:#4b5563;margin-bottom:10px">Intervalo padrão de cada item. Ao salvar, a próxima troca, o quanto falta e o status de todos os veículos são recalculados. Nenhuma troca lançada é alterada.</div>'
+      +'<table style="width:100%;border-collapse:collapse" id="trc-cfg-itens"><thead><tr><th style="text-align:left;font-size:10px;color:#7c2d12;padding:6px">ITEM</th><th style="text-align:left;font-size:10px;color:#7c2d12;padding:6px">INTERVALO (KM)</th><th></th></tr></thead><tbody>'
+      +cfg.itens.map(function(i,k){ return '<tr data-id="'+i.id+'"><td style="padding:4px 6px"><input class="trc-i-nome" value="'+kbEsc(i.nome)+'" style="'+inp+';width:100%"></td><td style="padding:4px 6px"><input class="trc-i-km" type="number" step="500" value="'+i.km+'" style="'+inp+';width:120px"></td><td style="padding:4px 6px"><button type="button" onclick="this.closest(\'tr\').remove()" title="Remover item" style="border:none;background:none;color:#991b1b;cursor:pointer">✕</button></td></tr>'; }).join('')
+      +'</tbody></table><button type="button" onclick="trcCfgAddItem()" style="margin-top:6px;padding:6px 10px;border:1px dashed #7c2d12;background:#fff;color:#7c2d12;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer">+ Novo item</button>'
+      +'<div style="margin-top:14px;font-size:12px">Marcar como <b>próximo</b> quando faltar até <input id="trc-cfg-pct" type="number" min="1" max="50" value="'+cfg.proximoPct+'" style="'+inp+';width:60px"> % do intervalo.</div>'
+      +'<div style="margin-top:16px;font-size:12px;font-weight:800;color:#7c2d12">Exceções (intervalo diferente para um veículo ou uma categoria)</div>'
+      +'<table style="width:100%;border-collapse:collapse;margin-top:4px" id="trc-cfg-exc"><tbody>'+cfg.excecoes.map(function(e){ return trcExcLinha(e,cfg,inp); }).join('')+'</tbody></table>'
+      +'<button type="button" onclick="trcCfgAddExc()" style="margin-top:6px;padding:6px 10px;border:1px dashed #7c2d12;background:#fff;color:#7c2d12;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer">+ Nova exceção</button>'
+      +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" onclick="trcFechar()" style="padding:8px 14px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer">Fechar</button><button type="button" onclick="trcCfgSalvarIntervalos()" style="padding:8px 16px;border:none;background:#7c2d12;color:#fff;border-radius:6px;font-weight:800;cursor:pointer">Salvar intervalos</button></div>'
+      +(cfg.hist.length?'<div style="margin-top:14px;font-size:11px;color:#6b7280"><b>Histórico de alterações</b><br>'+cfg.hist.slice(0,8).map(function(h){ return new Date(h.em).toLocaleString('pt-BR')+' · '+kbEsc(h.por||'')+' · '+kbEsc(h.desc); }).join('<br>')+'</div>':'');
+  } else {
+    var d=kmdLoad(), T=trcLoad(), veics=trcVeiculos(d).sort(function(a,b){ return a.placa.localeCompare(b.placa); });
+    body='<div style="font-size:12px;color:#4b5563;margin-bottom:10px">Informe a data e o KM da última troca de cada item. Se preencher só a data, o KM é buscado no rastreador (quando houver leitura até aquela data). Cada linha salva vira um lançamento de troca, com histórico.</div>'
+      +'<div style="overflow:auto;max-height:58vh"><table style="border-collapse:collapse;width:100%"><thead><tr><th style="position:sticky;top:0;background:#fff7ed;text-align:left;font-size:10px;color:#7c2d12;padding:6px">PLACA</th>'+cfg.itens.map(function(i){ return '<th style="position:sticky;top:0;background:#fff7ed;text-align:left;font-size:10px;color:#7c2d12;padding:6px">'+kbEsc(i.nome).toUpperCase()+'<div style="font-weight:600;color:#9ca3af">data · km</div></th>'; }).join('')+'</tr></thead><tbody>'
+      +veics.map(function(v){ return '<tr><td style="padding:4px 6px;font-family:\'DM Mono\',monospace;font-weight:800;font-size:12px;color:#7c2d12">'+v.placa+'<div style="font-family:inherit;font-size:10px;color:#9ca3af;font-weight:600">'+kbEsc(v.cat||v.prefixo||'')+'</div></td>'+cfg.itens.map(function(i){ var u=trcUltima(T.trocas,v.placa,i.id); return '<td style="padding:4px 6px;white-space:nowrap"><input type="date" data-p="'+v.placa+'" data-i="'+i.id+'" class="trc-u-data" value="'+(u?u.data:'')+'" style="'+inp+';width:130px"> <input type="number" data-p="'+v.placa+'" data-i="'+i.id+'" class="trc-u-km" value="'+(u?u.km:'')+'" placeholder="km" style="'+inp+';width:100px"></td>'; }).join('')+'</tr>'; }).join('')
+      +'</tbody></table></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" onclick="trcFechar()" style="padding:8px 14px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer">Fechar</button><button type="button" onclick="trcCfgSalvarUltimas()" style="padding:8px 16px;border:none;background:#7c2d12;color:#fff;border-radius:6px;font-weight:800;cursor:pointer">Salvar últimas trocas</button></div>';
+  }
+  trcModal(trcCab('⚙ Configurações — KM e Trocas')+'<div style="border-bottom:1px solid #eee;padding:0 12px">'+tab('intervalos','Intervalos de troca')+tab('ultimas','Última troca por veículo')+'</div><div style="padding:14px 18px">'+body+'</div>', TRCUI.cfgAba==='ultimas'?1100:640);
+}
+function trcExcLinha(e,cfg,inp){ return '<tr class="trc-exc"><td style="padding:3px 4px"><select class="trc-e-tipo" style="'+inp+'"><option value="placa"'+(e.tipo==='placa'?' selected':'')+'>Veículo (placa)</option><option value="cat"'+(e.tipo==='cat'?' selected':'')+'>Categoria</option></select></td><td style="padding:3px 4px"><input class="trc-e-chave" value="'+kbEsc(e.chave||'')+'" placeholder="GAA1C54 ou RODOTREM" style="'+inp+';width:130px"></td><td style="padding:3px 4px"><select class="trc-e-item" style="'+inp+'">'+cfg.itens.map(function(i){ return '<option value="'+i.id+'"'+(e.item===i.id?' selected':'')+'>'+kbEsc(i.nome)+'</option>'; }).join('')+'</select></td><td style="padding:3px 4px"><input class="trc-e-km" type="number" step="500" value="'+(e.km||'')+'" placeholder="km" style="'+inp+';width:100px"></td><td><button type="button" onclick="this.closest(\'tr\').remove()" style="border:none;background:none;color:#991b1b;cursor:pointer">✕</button></td></tr>'; }
+function trcCfgAddItem(){ var tb=document.querySelector('#trc-cfg-itens tbody'); var tr=document.createElement('tr'); tr.setAttribute('data-id','it_'+Date.now().toString(36)); tr.innerHTML='<td style="padding:4px 6px"><input class="trc-i-nome" placeholder="Ex.: Filtro de ar" style="padding:6px 8px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;width:100%"></td><td style="padding:4px 6px"><input class="trc-i-km" type="number" step="500" style="padding:6px 8px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;width:120px"></td><td style="padding:4px 6px"><button type="button" onclick="this.closest(\'tr\').remove()" style="border:none;background:none;color:#991b1b;cursor:pointer">✕</button></td>'; tb.appendChild(tr); }
+function trcCfgAddExc(){ var cfg=trcCfg(); var tb=document.querySelector('#trc-cfg-exc tbody'); var tmp=document.createElement('tbody'); tmp.innerHTML=trcExcLinha({tipo:'placa'},cfg,'padding:6px 8px;border:1px solid #d1d5db;border-radius:5px;font-size:12px'); tb.appendChild(tmp.firstChild); }
+function trcCfgSalvarIntervalos(){
+  var cfg=trcCfg(), antes=JSON.stringify({i:cfg.itens,p:cfg.proximoPct,e:cfg.excecoes});
+  var itens=[]; var erro='';
+  document.querySelectorAll('#trc-cfg-itens tbody tr').forEach(function(tr){ var nome=tr.querySelector('.trc-i-nome').value.trim(), km=parseFloat(tr.querySelector('.trc-i-km').value); if(!nome && !km) return; if(!nome || !(km>0)) erro='Preencha o nome e o intervalo de cada item'; itens.push({id:tr.getAttribute('data-id'), nome:nome, km:Math.round(km)}); });
+  if(erro){ toast(erro,'error'); return; } if(!itens.length){ toast('Mantenha pelo menos um item','error'); return; }
+  var exc=[]; document.querySelectorAll('#trc-cfg-exc tr.trc-exc').forEach(function(tr){ var ch=tr.querySelector('.trc-e-chave').value.trim(), km=parseFloat(tr.querySelector('.trc-e-km').value); if(!ch && !km) return; if(!ch || !(km>0)){ erro='Preencha a placa/categoria e o km de cada exceção'; return; } exc.push({tipo:tr.querySelector('.trc-e-tipo').value, chave:ch.toUpperCase(), item:tr.querySelector('.trc-e-item').value, km:Math.round(km)}); });
+  if(erro){ toast(erro,'error'); return; }
+  var pct=parseFloat(document.getElementById('trc-cfg-pct').value); if(!(pct>0&&pct<=50)){ toast('Informe o % de "próximo" entre 1 e 50','error'); return; }
+  var desc=[]; var velhos={}; cfg.itens.forEach(function(i){ velhos[i.id]=i; });
+  itens.forEach(function(i){ var v=velhos[i.id]; if(!v) desc.push('novo item '+i.nome+' ('+N(i.km,0)+' km)'); else if(v.km!==i.km || v.nome!==i.nome) desc.push(i.nome+': '+N(v.km,0)+' → '+N(i.km,0)+' km'); delete velhos[i.id]; });
+  Object.keys(velhos).forEach(function(k){ desc.push('item removido: '+velhos[k].nome); });
+  if(pct!==cfg.proximoPct) desc.push('próximo: '+cfg.proximoPct+'% → '+pct+'%');
+  if(JSON.stringify(exc)!==JSON.stringify(cfg.excecoes)) desc.push('exceções: '+exc.length);
+  cfg.itens=itens; cfg.proximoPct=pct; cfg.excecoes=exc;
+  if(JSON.stringify({i:cfg.itens,p:cfg.proximoPct,e:cfg.excecoes})===antes){ toast('Nada foi alterado','info'); return; }
+  cfg.hist.unshift({em:new Date().toISOString(), por:kmdUser(), desc:desc.join('; ')}); cfg.hist=cfg.hist.slice(0,100);
+  trcCfgSave(cfg); kmdLog('Intervalos de troca alterados', desc.join('; '));
+  toast('Intervalos salvos — status recalculados','success'); trcAbrirCfg('intervalos'); trcRender();
+}
+function trcCfgSalvarUltimas(){
+  var T=trcLoad(), cfg=trcCfg(), novos=[], semKm=[];
+  document.querySelectorAll('.trc-u-data').forEach(function(inp){
+    var placa=inp.getAttribute('data-p'), item=inp.getAttribute('data-i'), data=inp.value;
+    var kmEl=document.querySelector('.trc-u-km[data-p="'+placa+'"][data-i="'+item+'"]'); var km=parseFloat(kmEl&&kmEl.value);
+    var u=trcUltima(T.trocas,placa,item);
+    if(!data && !(km>0)) return;
+    if(u && u.data===data && u.km===Math.round(km)) return;
+    if(!(km>0) && data){ var k=kmNoDia(placa,data); if(k) km=k.km; }
+    if(!data || !(km>0)){ semKm.push(placa); return; }
+    novos.push({id:'trc_'+Date.now().toString(36)+novos.length, placa:placa, item:item, data:data, km:Math.round(km), obs:'Última troca informada em Configurações', em:new Date().toISOString(), por:kmdUser()});
+  });
+  if(semKm.length) toast('Sem KM (e sem leitura do rastreador na data): '+semKm.slice(0,6).join(', ')+(semKm.length>6?'…':''),'warning');
+  if(!novos.length){ if(!semKm.length) toast('Nada foi alterado','info'); return; }
+  T.trocas=T.trocas.concat(novos); trcSave(T);
+  kmdLog('Últimas trocas informadas', novos.length+' lançamento(s): '+novos.slice(0,20).map(function(n){ return n.placa+' '+n.item+' '+N(n.km,0); }).join(', '));
+  toast(novos.length+' troca(s) registrada(s)','success'); trcAbrirCfg('ultimas'); trcRender();
+}
+
 
 // ══════════════════════════════════════════════════════════════
 // GESTÃO DE JORNADA — dados, cálculo e telas portados do módulo standalone
@@ -39599,7 +39855,7 @@ var AUTH_PROFILES = {
     sbch:     ['frete-frota','frete-terceiros','diarias','grd-dash','pess-dash','frota-dash','exec-dash',
                'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
                'grd-painel','grd-entrada','pa-dashboard',
-               'mnt-dash','mnt-placas','mnt-forns','mnt-import',
+               'mnt-dash','mnt-placas','mnt-forns','mnt-trocas','mnt-import',
                'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import',
                'pess-dashboard','mnt-marcas','mnt-leve','caixa-logistica'],
     defaultTab: ['dashboard','frete-frota']
@@ -39616,7 +39872,7 @@ var AUTH_PROFILES = {
   'frota-manut': {
     label: 'Frota e Manutenção',
     sidebar:  ['dashboard','lancamento','manutencao'],
-    sbch:     ['grd-dash','frota-lanc','mnt-dash','mnt-placas','mnt-forns','mnt-import'],
+    sbch:     ['grd-dash','frota-lanc','mnt-dash','mnt-placas','mnt-forns','mnt-trocas','mnt-import'],
     defaultTab: ['dashboard','grd-dash']
   },
   'diarias': {
@@ -39710,7 +39966,7 @@ function authApplyProfile(profileKey){
   // Mostrar/ocultar sub-itens
   var allSbch = ['frete-frota','frete-terceiros','diarias','grd-dash','pess-dash','frota-dash','exec-dash',
     'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
-    'grd-painel','grd-entrada','pa-dashboard','mnt-dash','mnt-placas','mnt-forns','mnt-import',
+    'grd-painel','grd-entrada','pa-dashboard','mnt-dash','mnt-placas','mnt-forns','mnt-trocas','mnt-import',
     'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import','pess-dashboard',
     'mnt-marcas','mnt-leve','caixa-logistica'];
   allSbch.forEach(function(id){
