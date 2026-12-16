@@ -1675,6 +1675,38 @@ if(location.protocol!=='file:'){
     // (fica com quem tem mais linhas de motorista naquele dia — mais
     // completo, não necessariamente "o mais novo"), e por chave dentro dos
     // demais campos.
+    _mergeKmDiario:function(localRaw, remoteRaw){
+      try{
+        var a = (typeof localRaw==='string'?JSON.parse(localRaw):localRaw)||{};
+        var b = (typeof remoteRaw==='string'?JSON.parse(remoteRaw):remoteRaw)||{};
+        var out = {placas:{}, imports:[]};
+        [b, a].forEach(function(src){ // nuvem primeiro, local por cima
+          var P = (src && src.placas) || {};
+          Object.keys(P).forEach(function(pl){
+            var sp = P[pl] || {}, o = out.placas[pl] || (out.placas[pl] = {dias:{}});
+            if(sp.prefixo) o.prefixo = sp.prefixo; if(sp.uo) o.uo = sp.uo;
+            var D = sp.dias || {}; Object.keys(D).forEach(function(k){ o.dias[k] = D[k]; });
+          });
+        });
+        var vistos = {};
+        (a.imports||[]).concat(b.imports||[]).forEach(function(i){ var k=(i&&i.em)+'|'+(i&&i.n); if(i && !vistos[k]){ vistos[k]=1; out.imports.push(i); } });
+        out.imports.sort(function(x,y){ return String(y.em).localeCompare(String(x.em)); });
+        out.imports = out.imports.slice(0,200);
+        if(typeof window.kmdCanonizar==='function') window.kmdCanonizar(out);
+        return JSON.stringify(out);
+      }catch(e){ return null; }
+    },
+    _mergeTrocas:function(localRaw, remoteRaw){
+      try{
+        var a = (typeof localRaw==='string'?JSON.parse(localRaw):localRaw)||{};
+        var b = (typeof remoteRaw==='string'?JSON.parse(remoteRaw):remoteRaw)||{};
+        var por = {}, ordem = [];
+        (b.trocas||[]).concat(a.trocas||[]).forEach(function(t){ if(!t) return; var k=t.id||JSON.stringify(t); if(!por[k]) ordem.push(k); por[k]=t; });
+        var out = {}; Object.keys(b).forEach(function(k){ out[k]=b[k]; }); Object.keys(a).forEach(function(k){ out[k]=a[k]; });
+        out.trocas = ordem.map(function(k){ return por[k]; });
+        return JSON.stringify(out);
+      }catch(e){ return null; }
+    },
     _mergeJornada:function(localRaw, remoteRaw){
       try{
         var local = JSON.parse(localRaw), remoto = JSON.parse(remoteRaw);
@@ -1739,6 +1771,20 @@ if(location.protocol!=='file:'){
         var mesclado = FB._mergeJornada(localRaw, remoteRaw);
         if(mesclado!=null) return Promise.resolve(mesclado);
         return semLapide('mesclagem estrutural da Jornada falhou, caindo pro genérico');
+      }
+      // (16/12) KM diário do rastreador: une por placa e por dia (o dia local, recém
+      // importado, vence). Antes caía no merge genérico, que mantinha o "placas" da
+      // nuvem inteiro e descartava o dia novo.
+      if(key==='raguife_km_diario_v1'){
+        var mk = FB._mergeKmDiario(localRaw, remoteRaw);
+        if(mk!=null) return Promise.resolve(mk);
+        return semLapide('mesclagem estrutural do KM diário falhou');
+      }
+      // Trocas lançadas em KM e Trocas: une por id (nenhuma troca se perde).
+      if(key==='raguife_mnt_trocas_v1'){
+        var mt = FB._mergeTrocas(localRaw, remoteRaw);
+        if(mt!=null) return Promise.resolve(mt);
+        return semLapide('mesclagem das trocas falhou');
       }
       if(typeof firebase==='undefined') return semLapide('firebase indisponível');
       var a, b;
@@ -27908,7 +27954,7 @@ function kmPlacaEhLeve(placa, prefixo, uo){
   return catEhLeve(uo) || catEhLeve(prefixo);
 }
 function kmdJ(k, def){ try{ var v=JSON.parse(localStorage.getItem(k)||'null'); return v||def; }catch(e){ return def; } }
-function kmdLoad(){ var d=kmdJ(KMD_KEY,{}); if(!d.placas) d.placas={}; if(!d.imports) d.imports=[]; return d; }
+function kmdLoad(){ var d=kmdJ(KMD_KEY,{}); if(!d.placas) d.placas={}; if(!d.imports) d.imports=[]; try{ kmdCanonizar(d); }catch(e){} return d; }
 function kmdSave(d){ try{ localStorage.setItem(KMD_KEY, JSON.stringify(d)); return true; }catch(e){ toast('Sem espaço no navegador para gravar o KM diário','error'); return false; } }
 function trcCfg(){ var c=kmdJ(TRC_CFG_KEY,null); if(!c||!Array.isArray(c.itens)||!c.itens.length) c=JSON.parse(JSON.stringify(TRC_CFG_PADRAO)); if(!Array.isArray(c.excecoes)) c.excecoes=[]; if(!Array.isArray(c.hist)) c.hist=[]; if(!(c.proximoPct>0)) c.proximoPct=10; return c; }
 function trcCfgSave(c){ try{ localStorage.setItem(TRC_CFG_KEY, JSON.stringify(c)); }catch(e){} }
@@ -27922,7 +27968,19 @@ function kmdData(x){ var s=String(x==null?'':x).trim(); var m=s.match(/^(\d{4})-
 function kmdNum(x){ if(x==null||x==='') return null; if(typeof x==='number') return isFinite(x)?x:null; var s=String(x).replace(/[^\d,.\-]/g,''); if(!s) return null; if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.'); var v=parseFloat(s); return isFinite(v)?v:null; }
 function kmdHoje(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
 function kmdOntem(){ var d=new Date(); d.setDate(d.getDate()-1); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
-function kmdFrotaInfo(placa){ var f=(typeof DB_FROTA!=='undefined'?DB_FROTA:[]).find(function(v){ return kmdPlaca(v.id||v.cavalo)===placa; }); return f||null; }
+// Placa antiga (AAA9999) e Mercosul (AAA9A99) são o mesmo caminhão: o 5º caractere
+// numérico vira letra (0=A … 9=J). Ex.: FCC9995 (vFleets) = FCC9J95 (cadastro).
+function placaMercosul(p){ p=kmdPlaca(p); var m=p.match(/^([A-Z]{3}\d)(\d)(\d{2})$/); return m ? m[1]+'ABCDEFGHIJ'.charAt(+m[2])+m[3] : p; }
+function kmdFrotaInfo(placa){ var pm=placaMercosul(placa); var f=(typeof DB_FROTA!=='undefined'?DB_FROTA:[]).find(function(v){ var q=kmdPlaca(v.id||v.cavalo); return q===placa || placaMercosul(q)===pm; }); return f||null; }
+// Placa na grafia do cadastro de frota (se o caminhão estiver cadastrado em qualquer formato)
+function kmdPlacaCad(placa){ placa=kmdPlaca(placa); var f=kmdFrotaInfo(placa); return f ? kmdPlaca(f.id||f.cavalo) : placa; }
+// Junta leituras gravadas com a grafia antiga na placa do cadastro
+function kmdCanonizar(d){
+  var P=(d&&d.placas)||{};
+  Object.keys(P).forEach(function(pl){ var c=kmdPlacaCad(pl); if(c===pl) return; var o=P[c]||(P[c]={dias:{}}); if(!o.prefixo) o.prefixo=P[pl].prefixo; if(!o.uo) o.uo=P[pl].uo; var D=P[pl].dias||{}; Object.keys(D).forEach(function(k){ if(!o.dias[k]) o.dias[k]=D[k]; }); delete P[pl]; });
+  return d;
+}
+window.kmdCanonizar = kmdCanonizar;
 
 // Importa linhas do BDV. Cada item: {placa, dia, hodometroInicial, hodometroFinal, distancia, consumoCombustivel, prefixo, uoNome}.
 // opts.metros=true quando os valores vêm crus da tela/API do vFleets (metros e mL); sem isso, km e litros.
@@ -27930,10 +27988,11 @@ function kmImportarBDV(lista, opts){
   opts=opts||{};
   var d=kmdLoad(), res={linhas:0, dias:{}, gravados:0, substituidos:0, suspeitos:[], semCadastro:[], ignorados:0, leves:0};
   var div = opts.metros ? 1000 : 1;
-  // remove leituras já gravadas de veículos leves/administrativos
-  Object.keys(d.placas).forEach(function(pl){ var P=d.placas[pl]; if(kmPlacaEhLeve(pl, P.prefixo, P.uo)) delete d.placas[pl]; });
+  // Leves/administrativos não são gravados (as telas também os ignoram). NÃO apagar o que já
+  // está gravado: encolher a base dispara a proteção contra "redução em massa" da sincronização.
+  kmdCanonizar(d);
   (lista||[]).forEach(function(r){
-    var placa=kmdPlaca(r.placa), dia=kmdData(r.dia);
+    var placa=kmdPlacaCad(r.placa), dia=kmdData(r.dia);
     if(placa && kmPlacaEhLeve(placa, r.prefixo, r.uoNome)){ res.leves++; return; }
     var hf=kmdNum(r.hodometroFinal); var hi=kmdNum(r.hodometroInicial); var dist=kmdNum(r.distancia); var cons=kmdNum(r.consumoCombustivel);
     if(!placa || !dia || !(hf>0)){ res.ignorados++; return; }
@@ -41505,7 +41564,7 @@ function mofKmRastreador(){
   if(MOF._rastCache && MOF._rastCache.tag===tag) return MOF._rastCache.lista;
   var lista=[];
   try{ var d=raw?JSON.parse(raw):null; var P=(d&&d.placas)||{};
-    Object.keys(P).forEach(function(pl){ if(typeof kmPlacaEhLeve==='function' && kmPlacaEhLeve(kmdPlaca(pl), P[pl]&&P[pl].prefixo, P[pl]&&P[pl].uo)) return; var dias=(P[pl]&&P[pl].dias)||{}; Object.keys(dias).forEach(function(dia){ var v=dias[dia]; if(v && !v[4] && v[1]>0) lista.push({placa:mofPlacaN(pl), data:dia, km:Number(v[1]), fonte:'Rastreador (vFleets)'}); }); });
+    Object.keys(P).forEach(function(pl){ if(typeof kmPlacaEhLeve==='function' && kmPlacaEhLeve(kmdPlaca(pl), P[pl]&&P[pl].prefixo, P[pl]&&P[pl].uo)) return; var dias=(P[pl]&&P[pl].dias)||{}; Object.keys(dias).forEach(function(dia){ var v=dias[dia]; if(v && !v[4] && v[1]>0) lista.push({placa:mofPlacaN(typeof kmdPlacaCad==='function'?kmdPlacaCad(pl):pl), data:dia, km:Number(v[1]), fonte:'Rastreador (vFleets)'}); }); });
   }catch(e){}
   MOF._rastCache={tag:tag, lista:lista};
   return lista;
