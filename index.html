@@ -88,6 +88,9 @@ if(location.protocol!=='file:'){
     // getItem + push/pull no Firebase) passa a cobrir Jornada automaticamente,
     // sem precisar de nenhum código novo de sincronização.
     'raguife_jornada_v1',
+    // (16/12) Gestão de Jornada › Escala e Folgas: feriados, parâmetros da Minuta 02,
+    // viagens planejadas e vínculos de nomes (viagem/jornada → Quadro de Motoristas).
+    'raguife_escala_v1',
     // (14/12) KM diário do rastreador (BDV vFleets) e controle de trocas por km.
     'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1'
   ];
@@ -8070,9 +8073,10 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
     <button class="subtab-btn"        id="jorn-btn-mapacalor" onclick="jornTab('mapacalor')">🗓️ Mapa de Calor</button>
     <button class="subtab-btn"        id="jorn-btn-diaria"    onclick="jornTab('diaria')">🚨 Análise Diária</button>
     <button class="subtab-btn"        id="jorn-btn-import"    onclick="jornTab('import')">📥 Importar</button>
+    <button class="subtab-btn"        id="jorn-btn-escala"    onclick="jornTab('escala')">📅 Escala e Folgas</button>
   </div>
 
-  <div>
+  <div id="jorn-filtros-wrap">
     <div id="jorn-header-filtro" style="background:var(--gg);border:1px solid var(--gb);border-radius:9px;padding:7px 12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
       <button class="jorn-periodo-pill" data-periodo="hoje" onclick="jornSetPeriodoPreset('hoje')">Hoje</button>
       <button class="jorn-periodo-pill" data-periodo="ontem" onclick="jornSetPeriodoPreset('ontem')">Ontem</button>
@@ -8185,6 +8189,726 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
       <div id="jorn-import-dias" style="padding:0"></div>
     </div>
   </div>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     GESTÃO DE JORNADA › ESCALA E FOLGAS (Minuta 02 – cenário 2)
+     Módulo autocontido (namespace esc*). Lê dados que já existem na
+     plataforma — Viagens (DB / raguife_v3), Quadro de Motoristas
+     (PESS_MOT / raguife_pess_v1), Cadastro de Frota (DB_FROTA /
+     raguife_frota_cad_v1), Precificação (FRETE_CATEGORIAS +
+     freteCalcularCiclo) e a jornada diária importada (JORN_DIAS /
+     raguife_jornada_v1). Grava apenas a própria chave
+     'raguife_escala_v1' (feriados, parâmetros, viagens planejadas e
+     vínculos de nomes), sincronizada com o Firebase pelo mesmo motor
+     do resto do sistema (SYNC_KEYS_EXACT).
+     ═══════════════════════════════════════════════════════════════════ -->
+<style>
+#jorn-panel-escala{flex-direction:column;gap:10px;padding:0 0 10px}
+#jorn-panel-escala .esc-box{background:#fff;border:1px solid var(--gb);border-radius:10px;overflow:hidden}
+#jorn-panel-escala .esc-pad{padding:10px 14px}
+#jorn-panel-escala .esc-filtros{background:#fff;border:1px solid var(--gb);border-radius:9px;padding:7px 12px;display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+#jorn-panel-escala .esc-subnav{display:flex;gap:6px;flex-wrap:wrap}
+#jorn-panel-escala .esc-subnav button{border:1px solid var(--gb);background:#fff;border-radius:7px;padding:6px 11px;font-size:11px;font-weight:700;color:var(--txl);cursor:pointer}
+#jorn-panel-escala .esc-subnav button.active{background:var(--gd);color:#fff;border-color:var(--gd)}
+#jorn-panel-escala .esc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+#jorn-panel-escala .esc-kpi{background:#fff;border:1px solid var(--gb);border-radius:10px;padding:10px 12px}
+#jorn-panel-escala .esc-kpi .l{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--txl)}
+#jorn-panel-escala .esc-kpi .v{font-size:22px;font-weight:800;color:var(--gd);margin-top:2px;line-height:1.1}
+#jorn-panel-escala .esc-kpi .s{font-size:10.5px;color:var(--txl);margin-top:3px}
+#jorn-panel-escala .esc-kpi.big .v{font-size:30px}
+#jorn-panel-escala .esc-ok{color:#15803d!important}
+#jorn-panel-escala .esc-warn{color:#b45309!important}
+#jorn-panel-escala .esc-bad{color:#b3392c!important}
+#jorn-panel-escala table.esc-t{width:100%;border-collapse:collapse;font-size:11.5px}
+#jorn-panel-escala table.esc-t th{background:var(--gg);color:var(--gd);font-size:10px;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px;text-align:left;position:sticky;top:0;z-index:1;border-bottom:1px solid var(--gb);white-space:nowrap}
+#jorn-panel-escala table.esc-t td{padding:5px 8px;border-bottom:1px solid #eef2ee;vertical-align:middle}
+#jorn-panel-escala table.esc-t tr.clic{cursor:pointer}
+#jorn-panel-escala table.esc-t tr.clic:hover td{background:#f6faf6}
+#jorn-panel-escala .esc-cal td.d,#jorn-panel-escala .esc-cal th.d{text-align:center;padding:4px 0;min-width:26px;width:26px;font-size:10.5px;font-weight:700}
+#jorn-panel-escala .esc-cal th.d.dom{color:#64748b}
+#jorn-panel-escala .c-D{background:#e2e8f0;color:#334155}
+#jorn-panel-escala .c-V{background:#bfdbfe;color:#1e3a8a}
+#jorn-panel-escala .c-VP{background:repeating-linear-gradient(45deg,#dbeafe,#dbeafe 4px,#eff6ff 4px,#eff6ff 8px);color:#1e3a8a}
+#jorn-panel-escala .c-F{background:#bbf7d0;color:#14532d}
+#jorn-panel-escala .c-FE{background:#fef08a;color:#713f12}
+#jorn-panel-escala .c-T{background:#ede9fe;color:#5b21b6}
+#jorn-panel-escala .c-X{box-shadow:inset 0 0 0 2px #dc2626}
+#jorn-panel-escala .esc-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--txl);align-items:center}
+#jorn-panel-escala .esc-leg i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;margin-right:4px}
+#jorn-panel-escala .esc-chip{display:inline-block;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:10px;white-space:nowrap}
+#jorn-panel-escala .st-prevista{background:#dbeafe;color:#1e40af}
+#jorn-panel-escala .st-planejada{background:#e0e7ff;color:#3730a3}
+#jorn-panel-escala .st-lancada{background:#fef3c7;color:#92400e}
+#jorn-panel-escala .st-conferida{background:#dcfce7;color:#166534}
+#jorn-panel-escala .st-divergente{background:#fee2e2;color:#991b1b}
+#jorn-panel-escala .esc-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+#jorn-panel-escala .esc-mes .h{font-size:10px;font-weight:800;color:var(--txl);text-align:center;padding:2px 0}
+#jorn-panel-escala .esc-mes .c{border:1px solid #e5e7eb;border-radius:7px;min-height:54px;padding:4px 6px;font-size:10px;position:relative;background:#fff}
+#jorn-panel-escala .esc-mes .c .n{font-weight:800;font-size:12px}
+#jorn-panel-escala .esc-mes .c .t{margin-top:3px;font-weight:700;font-size:9.5px}
+#jorn-panel-escala .esc-mes .c.vazio{background:transparent;border:none}
+#jorn-panel-escala .esc-mes .c.hoje{outline:2px solid var(--gd)}
+#jorn-panel-escala .esc-bar{height:8px;border-radius:5px;background:#eef2ee;overflow:hidden;min-width:70px}
+#jorn-panel-escala .esc-bar>span{display:block;height:100%}
+#jorn-panel-escala .esc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#jorn-panel-escala .esc-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+#jorn-panel-escala .esc-form .f-group{min-width:110px}
+#jorn-panel-escala .esc-note{font-size:10.5px;color:var(--txl)}
+#jorn-panel-escala .esc-alerta{font-size:10.5px;color:#b3392c;font-weight:700}
+@media(max-width:900px){#jorn-panel-escala .esc-grid2{grid-template-columns:1fr}}
+</style>
+
+<div id="jorn-panel-escala" style="display:none">
+  <div class="esc-filtros">
+    <div class="f-group"><span class="f-label">Mês</span><input type="month" class="f-select" id="esc-f-mes" onchange="escRender()"></div>
+    <div class="f-group"><span class="f-label">Unidade</span><select class="f-select" id="esc-f-unid" onchange="escRender()"><option value="">Todas</option></select></div>
+    <div class="f-group"><span class="f-label">Categoria</span><select class="f-select" id="esc-f-cat" onchange="escRender()"><option value="">Todas</option></select></div>
+    <div class="f-group"><span class="f-label">Motorista</span><input type="text" class="f-select" id="esc-f-mot" list="esc-f-mot-list" placeholder="Todos" autocomplete="off" onchange="escRender()" oninput="if(!this.value)escRender()"><datalist id="esc-f-mot-list"></datalist></div>
+    <button class="btn-reset" onclick="escLimparFiltros()">↺ Limpar</button>
+    <button class="btn-sec" style="padding:6px 11px;font-size:11px" onclick="escRender(true)">⟳ Atualizar dados</button>
+    <span id="esc-f-info" class="esc-note" style="margin-left:auto"></span>
+  </div>
+
+  <div class="esc-subnav" id="esc-subnav">
+    <button data-v="ind" class="active" onclick="escView('ind')">📊 Indicadores</button>
+    <button data-v="cal" onclick="escView('cal')">🗓️ Calendário do mês</button>
+    <button data-v="mot" onclick="escView('mot')">🚚 Motorista e viagens</button>
+    <button data-v="conf" onclick="escView('conf')">⚠️ A conferir <span id="esc-conf-badge"></span></button>
+    <button data-v="regras" onclick="escView('regras')">⚙️ Regras e feriados</button>
+  </div>
+
+  <div id="esc-v-ind"></div>
+  <div id="esc-v-cal" style="display:none"></div>
+  <div id="esc-v-mot" style="display:none"></div>
+  <div id="esc-v-conf" style="display:none"></div>
+  <div id="esc-v-regras" style="display:none"></div>
+</div>
+
+<script>
+/* ═══════════════════ ESCALA E FOLGAS — lógica ═══════════════════ */
+var ESC_KEY = 'raguife_escala_v1';
+var ESC_VIEW = 'ind';
+var ESC_MOT_SEL = '';          // motorista aberto na aba "Motorista e viagens"
+var ESC_CACHE = null;          // resultado do último cálculo
+var ESC_PARAMS_PADRAO = {
+  limKm: 50,            // rodou mais que isso no dia = trabalhou
+  limDirecaoH: 1,       // ou teve mais que isso de direção
+  limiarDiasViagem: 7,  // viagem acima disso gera folgas da volta
+  maxDiasViagem: 60,    // em branco na minuta (cl. 16) — provisório
+  maxFolgasAdiadas: 9,  // em branco na minuta (cl. 18) — provisório
+  janelaSaidaDias: 3,   // procura a saída efetiva até N dias depois do carregamento
+  metaCumprimento: 100,
+  metaAproveitamento: 90
+};
+var ESC_FERIADOS_PADRAO = [
+  ['2026-01-01','Confraternização Universal'],['2026-04-03','Sexta-feira Santa'],['2026-04-21','Tiradentes'],
+  ['2026-05-01','Dia do Trabalho'],['2026-07-09','Revolução Constitucionalista (SP)'],['2026-09-07','Independência'],
+  ['2026-10-12','Nossa Senhora Aparecida'],['2026-11-02','Finados'],['2026-11-15','Proclamação da República'],
+  ['2026-11-20','Consciência Negra'],['2026-12-25','Natal'],
+  ['2027-01-01','Confraternização Universal'],['2027-03-26','Sexta-feira Santa'],['2027-04-21','Tiradentes'],
+  ['2027-05-01','Dia do Trabalho'],['2027-07-09','Revolução Constitucionalista (SP)'],['2027-09-07','Independência'],
+  ['2027-10-12','Nossa Senhora Aparecida'],['2027-11-02','Finados'],['2027-11-15','Proclamação da República'],
+  ['2027-11-20','Consciência Negra'],['2027-12-25','Natal']
+].map(function(f){ return {data:f[0], nome:f[1]}; });
+
+/* ── armazenamento ── */
+function escLoad(){
+  var o = null;
+  try{ o = JSON.parse(localStorage.getItem(ESC_KEY)||'null'); }catch(e){ o = null; }
+  if(!o || typeof o!=='object') o = {};
+  o.params = Object.assign({}, ESC_PARAMS_PADRAO, o.params||{});
+  if(!Array.isArray(o.feriados)) o.feriados = ESC_FERIADOS_PADRAO.slice();
+  if(!Array.isArray(o.viagensManuais)) o.viagensManuais = [];
+  if(!o.depara || typeof o.depara!=='object') o.depara = {};
+  return o;
+}
+function escSave(o){
+  o._atualizado = new Date().toISOString();
+  try{ localStorage.setItem(ESC_KEY, JSON.stringify(o)); }
+  catch(e){ if(typeof toast==='function') toast('Não foi possível salvar: '+e.message,'error'); }
+}
+
+/* ── datas (sem fuso: trabalha com número de dias) ── */
+function escD(iso){
+  if(!iso) return null;
+  var s = String(iso).trim(), m;
+  if((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return Math.round(Date.UTC(+m[1],+m[2]-1,+m[3])/864e5);
+  if((m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/))) return Math.round(Date.UTC(+m[3],+m[2]-1,+m[1])/864e5);
+  return null;
+}
+function escIso(n){ var d=new Date(n*864e5); return d.toISOString().slice(0,10); }
+function escBr(n){ if(n==null) return '—'; var s=escIso(n); return s.slice(8,10)+'/'+s.slice(5,7); }
+function escBrA(n){ if(n==null) return '—'; var s=escIso(n); return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4); }
+function escDow(n){ return new Date(n*864e5).getUTCDay(); } // 0 = domingo
+function escHoje(){ var t=new Date(); return Math.round(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/864e5); }
+var ESC_DOW = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+var ESC_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+/* ── nomes: normalização e semelhança ── */
+var ESC_STOP = {DA:1,DE:1,DO:1,DOS:1,DAS:1,E:1};
+function escNorm(s){
+  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
+}
+function escTok(s){ return escNorm(s).split(' ').filter(function(t){ return t && !ESC_STOP[t]; }); }
+function escLev1(a,b){ // distância de edição ≤ 1?
+  if(a===b) return true;
+  var la=a.length, lb=b.length; if(Math.abs(la-lb)>1) return false;
+  var i=0,j=0,dif=0;
+  while(i<la && j<lb){
+    if(a[i]===b[j]){ i++; j++; continue; }
+    if(++dif>1) return false;
+    if(la>lb) i++; else if(lb>la) j++; else { i++; j++; }
+  }
+  return dif + (la-i) + (lb-j) <= 1;
+}
+function escTokEq(a,b){ return a===b || (a.length>=4 && b.length>=4 && escLev1(a,b)); }
+// quanto do nome "base" (cadastro) aparece no nome "outro" (0..1); exige o 1º nome igual
+function escSim(base, outro){
+  var A=escTok(base), B=escTok(outro);
+  if(!A.length || !B.length || !escTokEq(A[0],B[0])) return 0;
+  var ok=0; A.forEach(function(t){ if(B.some(function(u){ return escTokEq(t,u); })) ok++; });
+  var sA = ok/A.length, sB = ok/B.length;
+  return Math.max(sA, sB) * (Math.min(A.length,B.length)>=2 ? 1 : 0.6);
+}
+
+/* ── leitura das bases da plataforma ── */
+function escCarregarBases(forcar){
+  // Viagens: a variável DB é a base oficial em memória (sincronizada por registro)
+  var viagens = (typeof DB!=='undefined' && Array.isArray(DB)) ? DB : [];
+  // Motoristas (Gestão de Pessoas)
+  if((typeof PESS_MOT==='undefined' || !PESS_MOT || !PESS_MOT.length || forcar) && typeof pessSyncFromStorage==='function'){ try{ pessSyncFromStorage(); }catch(e){} }
+  var mots = (typeof PESS_MOT!=='undefined' && Array.isArray(PESS_MOT)) ? PESS_MOT : [];
+  if(!mots.length){ try{ var p=JSON.parse(localStorage.getItem('raguife_pess_v1')||'{}'); if(Array.isArray(p.motoristas)) mots=p.motoristas; }catch(e){} }
+  // Frota (unidade AQUA/PET por placa)
+  if((typeof DB_FROTA==='undefined' || !DB_FROTA.length || forcar) && typeof frotaLoad==='function'){ try{ frotaLoad(); }catch(e){} }
+  var frota = (typeof DB_FROTA!=='undefined' && Array.isArray(DB_FROTA)) ? DB_FROTA : [];
+  // Jornada diária
+  if(typeof jornCarregarStorage==='function'){ try{ jornCarregarStorage(); }catch(e){} }
+  var dias = (typeof JORN_DIAS!=='undefined' && Array.isArray(JORN_DIAS)) ? JORN_DIAS : [];
+  return {viagens:viagens, mots:mots, frota:frota, dias:dias};
+}
+function escPlaca(p){ return String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function escHms(s){ if(!s) return 0; var p=String(s).trim().split(':'); if(p.length<2) return 0; return (+p[0]||0)+(+p[1]||0)/60+(+(p[2]||0)||0)/3600; }
+
+/* ── previsão de duração pelo mesmo cálculo de ciclo do Frete/Custos ── */
+function escCatFrete(nome){
+  if(typeof FRETE_CATEGORIAS==='undefined') return null;
+  var n = escNorm(nome).replace(/ /g,'');
+  return FRETE_CATEGORIAS.find(function(c){ return escNorm(c.nome).replace(/ /g,'')===n; }) || null;
+}
+function escDiasPrevistos(r){
+  try{
+    var cat = escCatFrete(r.categoria); if(!cat || typeof freteCalcularCiclo!=='function') return null;
+    var km = (typeof freteKmReferencia==='function') ? freteKmReferencia(r) : (parseFloat(r.km)||null);
+    if(!(km>0)){
+      var g = (typeof freteGrupoNumerico==='function') ? freteGrupoNumerico(r) : (parseFloat(r.km_grupo)||0);
+      km = g>0 ? ((typeof freteIdaFromGrupo==='function') ? freteIdaFromGrupo(g) : g*100) : null;
+    }
+    if(!(km>0)) return null;
+    var c = freteCalcularCiclo(km*2, cat, km);
+    return (c && c.tempoViagemDias>0) ? c.tempoViagemDias : null;
+  }catch(e){ return null; }
+}
+
+/* ── cálculo principal ── */
+function escCalcular(forcar){
+  var st = escLoad(), P = st.params, B = escCarregarBases(forcar);
+  var ferSet = {}; st.feriados.forEach(function(f){ var n=escD(f.data); if(n!=null) ferSet[n]=f.nome||'Feriado'; });
+  var frotaOp = {}; B.frota.forEach(function(v){ frotaOp[escPlaca(v.id||v.cavalo)] = {op:(v.op||'').toUpperCase(), tipo:v.tipo||''}; });
+
+  // motoristas do cadastro
+  var mots = [], porNome = {};
+  B.mots.forEach(function(m){
+    var nome = String(m.nome||'').trim(); if(!nome) return;
+    if(String(m.status||'').toUpperCase()==='DESLIGADO') return;
+    var k = escNorm(nome); if(porNome[k]) return;
+    var pl = escPlaca(m.placa), fr = frotaOp[pl];
+    var o = {nome:nome, k:k, placa:pl, cat:String(m.cat||'').toUpperCase(), status:String(m.status||'').toUpperCase(),
+             unid: fr && fr.op ? fr.op : 'SEM UNIDADE', viagens:[], jorn:{}};
+    mots.push(o); porNome[k] = o;
+  });
+  // resolve um nome externo (viagem ou jornada) para um motorista do cadastro
+  var resolvidos = {}, conferir = {viagens:{}, jornada:{}}, automaticos = [];
+  function resolver(nomeExt, origem){
+    var k = escNorm(nomeExt); if(!k) return null;
+    if(resolvidos.hasOwnProperty(k)) return resolvidos[k];
+    var dp = st.depara[k];
+    if(dp==='__IGNORAR__'){ resolvidos[k]=null; return null; }
+    if(dp && porNome[escNorm(dp)]){ resolvidos[k]=porNome[escNorm(dp)]; return resolvidos[k]; }
+    if(porNome[k]){ resolvidos[k]=porNome[k]; return porNome[k]; }
+    var melhor=null, ms=0, seg=0;
+    mots.forEach(function(m){ var s=escSim(m.nome, nomeExt); if(s>ms){ seg=ms; ms=s; melhor=m; } else if(s>seg) seg=s; });
+    if(melhor && ms>=0.75 && ms-seg>=0.15){ resolvidos[k]=melhor; automaticos.push({ext:nomeExt, k:k, mot:melhor.nome, origem:origem}); return melhor; }
+    resolvidos[k]=null; return null;
+  }
+
+  // viagens lançadas (Frete/Lançamentos)
+  B.viagens.forEach(function(r){
+    if(!r || r._excluida || r._deleted || r.excluida) return;
+    var ini = escD(r.dt_carg); if(ini==null) return;
+    var nome = String(r.motorista||'').trim();
+    if(!nome){ return; }
+    var m = resolver(nome,'viagem');
+    if(!m){ var kk=escNorm(nome); var c=conferir.viagens[kk]||(conferir.viagens[kk]={nome:nome,qtd:0,ult:null}); c.qtd++; c.ult=Math.max(c.ult||0, ini); return; }
+    m.viagens.push({fonte:'lancamento', r:r, placa:escPlaca(r.placa), categoria:r.categoria||'', destino:[r.destino_cidade||r.destino||'', r.destino_uf||''].filter(Boolean).join('/'),
+      grupo:r.km_grupo_label || (r.km_grupo?('G'+r.km_grupo):''), saidaLanc:ini, retornoLanc:escD(r.dt_base), descarga:escD(r.dt_desc), diasPrev:escDiasPrevistos(r)});
+  });
+  // viagens planejadas na própria subaba
+  st.viagensManuais.forEach(function(v){
+    var m = porNome[escNorm(v.motorista)]; if(!m) return;
+    var ini = escD(v.saida); if(ini==null) return;
+    var pseudo = {categoria:v.categoria||m.cat, km_grupo:v.km_grupo||'', km:v.km||''};
+    m.viagens.push({fonte:'manual', id:v.id, placa:escPlaca(v.placa||m.placa), categoria:v.categoria||'', destino:v.obs||'', grupo:v.km_grupo?('G'+v.km_grupo):'',
+      saidaLanc:ini, retornoLanc:null, retornoPlan:escD(v.retorno), diasPrev:escDiasPrevistos(pseudo)});
+  });
+
+  // jornada diária: por dia → por motorista {km, dir}
+  var diasImp = {}, ultImp = null;
+  B.dias.forEach(function(d){
+    var n = escD(d.data); if(n==null) return;
+    diasImp[n] = true; if(ultImp==null || n>ultImp) ultImp = n;
+    var porMot = {};
+    (d.jornadaRows||[]).forEach(function(row){
+      var nm = row['Motorista']; if(!nm) return;
+      var kk = escNorm(nm); var o = porMot[kk]||(porMot[kk]={nome:nm, km:0, dir:0, placa:''});
+      o.dir += escHms(row['Direção']||row['Direcao']);
+      var vei = String(row['Veículo']||row['Veiculo']||''); var mp = vei.match(/([A-Z]{3}-?\d[A-Z0-9]\d{2})/i); if(mp) o.placa = escPlaca(mp[1]);
+    });
+    var km = d.kmMap||{};
+    Object.keys(km).forEach(function(nm){ var kk=escNorm(nm); var o=porMot[kk]||(porMot[kk]={nome:nm, km:0, dir:0, placa:''}); o.km += parseFloat(km[nm])||0; });
+    Object.keys(porMot).forEach(function(kk){
+      var o = porMot[kk], m = resolver(o.nome,'jornada');
+      var rodou = (o.km > P.limKm) || (o.dir > P.limDirecaoH);
+      if(!m){
+        if(rodou){ var c=conferir.jornada[kk]||(conferir.jornada[kk]={nome:o.nome, dias:0, km:0, placa:o.placa, ult:null}); c.dias++; c.km+=o.km; c.ult=Math.max(c.ult||0,n); }
+        return;
+      }
+      var j = m.jorn[n]||(m.jorn[n]={km:0, dir:0});
+      j.km += o.km; j.dir += o.dir; j.rodou = (j.km > P.limKm) || (j.dir > P.limDirecaoH);
+    });
+  });
+
+  // processa as viagens de cada motorista (saída/retorno efetivos, folgas da volta)
+  function prox(n){ return n; }
+  mots.forEach(function(m){
+    m.viagens.sort(function(a,b){ return a.saidaLanc-b.saidaLanc; });
+    m.viagens.forEach(function(v, i){
+      var nextLanc = m.viagens[i+1] ? m.viagens[i+1].saidaLanc : null;
+      v.retornoPrev = v.diasPrev ? v.saidaLanc + Math.max(1, Math.ceil(v.diasPrev - 1e-9)) - 1 : null;
+      // saída efetiva: 1º dia em que rodou, a partir do carregamento
+      v.saidaEf = null; v.saidaApurada = false;
+      for(var d=v.saidaLanc; d<=v.saidaLanc+P.janelaSaidaDias; d++){
+        if(nextLanc!=null && d>=nextLanc) break;
+        if(diasImp[d]){ v.saidaApurada = true; if(m.jorn[d] && m.jorn[d].rodou){ v.saidaEf = d; break; } }
+      }
+      var ref = v.retornoLanc!=null ? v.retornoLanc : (v.retornoPlan!=null ? v.retornoPlan : v.retornoPrev);
+      // retorno efetivo: último dia rodado até 2 dias depois do retorno lançado (sem invadir a próxima viagem)
+      v.retornoEf = null;
+      if(v.saidaEf!=null && ref!=null && ultImp!=null && ultImp>=ref && v.retornoLanc!=null){
+        var lim = ref+2; if(nextLanc!=null) lim = Math.min(lim, nextLanc-1);
+        for(var d2=lim; d2>=v.saidaEf; d2--){ if(m.jorn[d2] && m.jorn[d2].rodou){ v.retornoEf = d2; break; } }
+      }
+      v.inicio = v.saidaEf!=null ? v.saidaEf : v.saidaLanc;
+      v.fim = v.retornoEf!=null ? v.retornoEf : (ref!=null ? ref : v.inicio);
+      if(v.fim < v.inicio) v.fim = v.inicio;
+      if(v.fonte==='manual') v.status = 'planejada';
+      else if(v.retornoLanc==null) v.status = 'prevista';
+      else if(v.saidaEf!=null && v.retornoEf!=null){
+        v.difSaida = v.saidaEf - v.saidaLanc; v.difRet = v.retornoEf - v.retornoLanc;
+        v.status = (v.difSaida || v.difRet) ? 'divergente' : 'conferida';
+      } else if(v.saidaApurada && v.saidaEf==null){ v.status='divergente'; v.semSaidaJornada=true; }
+      else v.status = 'lancada';
+      v.dias = v.fim - v.inicio + 1;
+      v.nFolgas = v.dias > P.limiarDiasViagem ? Math.ceil(v.dias/7) : 0;
+      v.folgas = []; var d3 = v.fim;
+      while(v.folgas.length < v.nFolgas){ d3++; if(escDow(d3)!==0 && !ferSet[d3]) v.folgas.push(d3); }
+      v.podeViajar = (v.folgas.length ? v.folgas[v.folgas.length-1] : v.fim) + 1;
+      v.cobrindo = v.placa && m.placa && v.placa !== m.placa;
+      v.alertas = [];
+      if(v.dias > P.maxDiasViagem) v.alertas.push('Viagem acima de '+P.maxDiasViagem+' dias');
+      if(v.nFolgas > P.maxFolgasAdiadas) v.alertas.push('Folgas da volta acima do máximo adiável ('+P.maxFolgasAdiadas+')');
+      if(v.diasPrev==null && v.retornoLanc==null && v.retornoPlan==null) v.alertas.push('Sem previsão (falta categoria/grupo de km)');
+      var ant = m.viagens[i-1];
+      if(ant && ant.podeViajar && v.inicio < ant.podeViajar) v.alertas.push('Saiu antes de terminar as folgas da viagem anterior');
+    });
+  });
+
+  ESC_CACHE = {st:st, P:P, mots:mots, ferSet:ferSet, diasImp:diasImp, ultImp:ultImp, conferir:conferir, automaticos:automaticos, temViagens:B.viagens.length, temJorn:B.dias.length};
+  return ESC_CACHE;
+}
+
+/* ── mês de um motorista ── */
+function escMes(m, ano, mes){
+  var C = ESC_CACHE, P = C.P, hoje = escHoje();
+  var d0 = Math.round(Date.UTC(ano,mes-1,1)/864e5), N = new Date(Date.UTC(ano,mes,0)).getUTCDate(), d1 = d0+N-1;
+  var dias = [], trips = [];
+  m.viagens.forEach(function(v){ if(v.fim >= d0-90 && v.inicio <= d1) trips.push(v); });
+  for(var n=d0; n<=d1; n++){
+    var o = {n:n, dia:n-d0+1, dow:escDow(n), fer:C.ferSet[n]||null, imp:!!C.diasImp[n], j:m.jorn[n]||null};
+    o.rodou = !!(o.j && o.j.rodou);
+    o.viagem = null; o.folgaVolta = null;
+    trips.forEach(function(v){
+      if(n>=v.inicio && n<=v.fim) o.viagem = v;
+      if(v.folgas.indexOf(n)>=0) o.folgaVolta = v;
+    });
+    var prevista = o.viagem && (o.viagem.status==='prevista' || o.viagem.status==='planejada') && n > (C.ultImp||-1);
+    if(o.dow===0) o.cod='D';
+    else if(o.viagem) o.cod = prevista ? 'VP' : 'V';
+    else if(o.fer) o.cod='FE';
+    else if(o.folgaVolta) o.cod='F';
+    else if(o.imp && o.rodou) o.cod='T';
+    else o.cod='';
+    // folga não cumprida: domingo fora de viagem ou folga da volta em que a jornada mostra trabalho
+    o.naoCumprida = o.imp && o.rodou && ((o.cod==='D' && !o.viagem) || o.cod==='F');
+    o.trabalhou = o.rodou || (!!o.viagem && o.dow!==0);
+    o.descansou = (o.dow===0 && !!o.viagem) || (!o.viagem && !o.rodou && !o.fer && o.imp);
+    dias.push(o);
+  }
+  var R = {dias:dias, N:N, d0:d0, d1:d1, exigidas:Math.ceil(2*N/7), trips:trips.filter(function(v){ return v.inicio<=d1 && v.fim>=d0; })};
+  R.domViagem = dias.filter(function(o){ return o.cod==='D' && o.viagem; }).length;
+  R.domFora = dias.filter(function(o){ return o.cod==='D' && !o.viagem; }).length;
+  R.domRestantes = dias.filter(function(o){ return o.cod==='D' && !o.viagem && o.n>=hoje; }).length;
+  R.folgasVolta = dias.filter(function(o){ return o.cod==='F'; }).length;
+  R.feriados = dias.filter(function(o){ return o.cod==='FE'; }).length;
+  R.diasViagem = dias.filter(function(o){ return o.viagem; }).length;
+  R.totalFolgas = R.domViagem + R.domFora + R.folgasVolta;
+  R.faltam = Math.max(0, R.exigidas - R.totalFolgas);
+  var livres = dias.filter(function(o){ return o.cod==='' && !(o.imp && o.rodou); });
+  var futuros = livres.filter(function(o){ return o.n>=hoje; });
+  R.sugestao = (futuros.length>=R.faltam ? futuros : livres).slice(0, R.faltam).map(function(o){ return o.dia; }).sort(function(a,b){ return a-b; });
+  var ult = m.viagens.length ? m.viagens[m.viagens.length-1] : null;
+  R.podeViajar = ult ? ult.podeViajar : null;
+  // sequência de dias trabalhados (plano + jornada) — alerta de mais de 6 seguidos
+  var seq=0, maxSeq=0; dias.forEach(function(o){ var t=(o.cod==='V'||o.cod==='VP'||o.cod==='T'); seq = t ? seq+1 : 0; if(seq>maxSeq) maxSeq=seq; });
+  R.maxSeq = maxSeq;
+  // ── indicadores (só nos dias já apurados pela jornada, até hoje) ──
+  var ap = dias.filter(function(o){ return o.imp && o.n<=hoje; });
+  R.apurados = ap.length;
+  if(ap.length){
+    R.devidasAp = ap.length===N ? R.exigidas : Math.round(ap.length*2/7);
+    R.descansos = ap.filter(function(o){ return o.descansou; }).length;
+    R.tiradas = Math.min(R.descansos, R.devidasAp);
+    R.naoCumpridas = Math.max(0, R.devidasAp - R.descansos);
+    R.feriadosAp = ap.filter(function(o){ return o.fer; }).length;
+    R.disponiveis = Math.max(0, ap.length - R.devidasAp - R.feriadosAp);
+    R.rodados = ap.filter(function(o){ return o.trabalhou; }).length;
+    R.cumprimento = R.devidasAp>0 ? R.tiradas/R.devidasAp : null;
+    R.aproveitamento = R.disponiveis>0 ? Math.min(1, R.rodados/R.disponiveis) : null;
+    R.semAtividade = !ap.some(function(o){ return o.trabalhou; });
+  }
+  R.flagNaoCumpridas = dias.filter(function(o){ return o.naoCumprida; }).length;
+  return R;
+}
+
+/* ── filtros ── */
+function escMesSel(){
+  var el = document.getElementById('esc-f-mes');
+  if(el && !el.value){ var t=new Date(); el.value = t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0'); }
+  var v = (el && el.value) || ''; var p = v.split('-');
+  return {ano:+p[0], mes:+p[1]};
+}
+function escFiltrados(){
+  var C = ESC_CACHE, u = (document.getElementById('esc-f-unid')||{}).value||'', c = (document.getElementById('esc-f-cat')||{}).value||'',
+      mt = escNorm((document.getElementById('esc-f-mot')||{}).value||'');
+  return C.mots.filter(function(m){
+    if(u && m.unid!==u) return false;
+    if(c && m.cat!==c) return false;
+    if(mt && m.k.indexOf(mt)<0) return false;
+    return true;
+  });
+}
+function escPopularFiltros(){
+  var C = ESC_CACHE;
+  function opts(id, vals){
+    var el = document.getElementById(id); if(!el) return; var cur = el.value;
+    el.innerHTML = '<option value="">Todas</option>' + vals.map(function(v){ return '<option value="'+escH(v)+'">'+escH(v)+'</option>'; }).join('');
+    if(vals.indexOf(cur)>=0) el.value = cur;
+  }
+  var unids = {}, cats = {}; C.mots.forEach(function(m){ unids[m.unid]=1; if(m.cat) cats[m.cat]=1; });
+  opts('esc-f-unid', Object.keys(unids).sort());
+  opts('esc-f-cat', Object.keys(cats).sort());
+  var dl = document.getElementById('esc-f-mot-list');
+  if(dl) dl.innerHTML = C.mots.map(function(m){ return '<option value="'+escH(m.nome)+'">'; }).join('');
+}
+function escLimparFiltros(){
+  ['esc-f-unid','esc-f-cat','esc-f-mot'].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=''; });
+  escRender();
+}
+function escH(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function escPct(x){ return x==null ? '—' : Math.round(x*100)+'%'; }
+function escCls(x, meta){ if(x==null) return ''; var p=x*100; return p>=meta ? 'esc-ok' : (p>=meta-15 ? 'esc-warn' : 'esc-bad'); }
+function escBarra(x, meta){
+  if(x==null) return '<span class="esc-note">—</span>';
+  var p=Math.round(x*100), cor = p>=meta ? '#16a34a' : (p>=meta-15 ? '#d97706' : '#dc2626');
+  return '<div style="display:flex;align-items:center;gap:6px"><div class="esc-bar" style="flex:1"><span style="width:'+Math.min(100,p)+'%;background:'+cor+'"></span></div><b style="font-size:11px;color:'+cor+';min-width:34px;text-align:right">'+p+'%</b></div>';
+}
+function escStatusChip(v){
+  var t = {prevista:'🔵 Prevista', planejada:'🗒️ Planejada', lancada:'🟡 Lançada', conferida:'🟢 Conferida', divergente:'🔴 Divergente'}[v.status]||v.status;
+  return '<span class="esc-chip st-'+v.status+'">'+t+'</span>';
+}
+
+/* ── entrada ── */
+function escInit(){ escRender(true); }
+function escView(v){
+  ESC_VIEW = v;
+  document.querySelectorAll('#esc-subnav button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-v')===v); });
+  ['ind','cal','mot','conf','regras'].forEach(function(x){ var e=document.getElementById('esc-v-'+x); if(e) e.style.display = x===v ? 'block' : 'none'; });
+  escRender();
+}
+function escRender(recarregar){
+  if(!document.getElementById('jorn-panel-escala')) return;
+  if(recarregar || !ESC_CACHE) escCalcular(!!recarregar);
+  escPopularFiltros();
+  var M = escMesSel(), C = ESC_CACHE;
+  var info = document.getElementById('esc-f-info');
+  if(info) info.innerHTML = 'Jornada importada até <b>'+(C.ultImp!=null?escBrA(C.ultImp):'—')+'</b> · '+C.mots.length+' motoristas';
+  var nConf = Object.keys(C.conferir.viagens).length + Object.keys(C.conferir.jornada).length;
+  var bd = document.getElementById('esc-conf-badge'); if(bd) bd.innerHTML = nConf ? '<span class="esc-chip st-divergente" style="margin-left:3px">'+nConf+'</span>' : '';
+  try{
+    if(ESC_VIEW==='ind') escRenderInd(M);
+    else if(ESC_VIEW==='cal') escRenderCal(M);
+    else if(ESC_VIEW==='mot') escRenderMot(M);
+    else if(ESC_VIEW==='conf') escRenderConf(M);
+    else if(ESC_VIEW==='regras') escRenderRegras();
+  }catch(e){ console.error('[Escala e Folgas]', e); var el=document.getElementById('esc-v-'+ESC_VIEW); if(el) el.innerHTML='<div class="esc-box esc-pad esc-alerta">Erro ao montar a tela: '+escH(e.message)+'</div>'; }
+}
+
+/* ── INDICADORES ── */
+function escRenderInd(M){
+  var C = ESC_CACHE, P = C.P, lista = escFiltrados();
+  var ativos = lista.filter(function(m){ return ['AFASTADO','INTERNO'].indexOf(m.status)<0; });
+  var linhas = ativos.map(function(m){ return {m:m, R:escMes(m, M.ano, M.mes)}; });
+  var ag = function(arr){
+    var s={dev:0,tir:0,disp:0,rod:0,nc:0,falt:0,n:0};
+    arr.forEach(function(x){ var R=x.R; s.falt+=R.faltam; if(!R.apurados || R.semAtividade) return; s.n++; s.dev+=R.devidasAp; s.tir+=R.tiradas; s.disp+=R.disponiveis; s.rod+=R.rodados; s.nc+=R.naoCumpridas; });
+    s.cump = s.dev ? s.tir/s.dev : null; s.aprov = s.disp ? Math.min(1,s.rod/s.disp) : null; return s;
+  };
+  var T = ag(linhas);
+  // mês anterior para comparação
+  var am = M.mes===1 ? {ano:M.ano-1, mes:12} : {ano:M.ano, mes:M.mes-1};
+  var Tant = ag(ativos.map(function(m){ return {m:m, R:escMes(m, am.ano, am.mes)}; }));
+  function delta(a,b){ if(a==null||b==null) return ''; var d=Math.round((a-b)*100); return ' · <b>'+(d>=0?'▲ +':'▼ ')+d+' p.p.</b> vs '+ESC_MESES[am.mes-1].slice(0,3); }
+  var alertas6 = linhas.filter(function(x){ return x.R.maxSeq>6; }).length;
+  var html = '';
+  html += '<div class="esc-kpis">';
+  html += '<div class="esc-kpi big"><div class="l">① Cumprimento de folgas</div><div class="v '+escCls(T.cump,P.metaCumprimento)+'">'+escPct(T.cump)+'</div><div class="s">meta '+P.metaCumprimento+'% · '+T.tir+' de '+T.dev+' folgas devidas tiradas'+delta(T.cump,Tant.cump)+'</div></div>';
+  html += '<div class="esc-kpi big"><div class="l">② Aproveitamento da escala</div><div class="v '+escCls(T.aprov,P.metaAproveitamento)+'">'+escPct(T.aprov)+'</div><div class="s">meta '+P.metaAproveitamento+'% · '+T.rod+' de '+T.disp+' dias disponíveis rodados'+delta(T.aprov,Tant.aprov)+'</div></div>';
+  html += '<div class="esc-kpi"><div class="l">Folgas não cumpridas</div><div class="v '+(T.nc?'esc-bad':'esc-ok')+'">'+T.nc+'</div><div class="s">dias de descanso devidos e não tirados (até a última jornada importada)</div></div>';
+  html += '<div class="esc-kpi"><div class="l">Folgas a programar no mês</div><div class="v '+(T.falt?'esc-warn':'esc-ok')+'">'+T.falt+'</div><div class="s">soma do que falta para fechar 9 (8 em fev.) por motorista</div></div>';
+  html += '<div class="esc-kpi"><div class="l">Mais de 6 dias seguidos</div><div class="v '+(alertas6?'esc-bad':'esc-ok')+'">'+alertas6+'</div><div class="s">motoristas sem folga em 7+ dias seguidos (cl. 7 §2º)</div></div>';
+  html += '</div>';
+  if(!T.n) html += '<div class="esc-box esc-pad esc-note" style="margin-top:8px">ℹ️ Os indicadores ① e ② usam a jornada diária importada. Não há jornada importada para '+ESC_MESES[M.mes-1]+'/'+M.ano+' nos motoristas filtrados — importe os dias em <b>Gestão de Jornada › Importar</b>.</div>';
+
+  // por unidade e por categoria
+  function blocoGrupo(titulo, chaveFn){
+    var g = {}; linhas.forEach(function(x){ var k=chaveFn(x.m)||'—'; (g[k]=g[k]||[]).push(x); });
+    var rows = Object.keys(g).sort().map(function(k){ var s=ag(g[k]); return '<tr class="clic" onclick="escFiltrarPor(\''+(titulo==='Unidade'?'unid':'cat')+'\',\''+escH(k)+'\')"><td><b>'+escH(k)+'</b></td><td>'+g[k].length+'</td><td style="min-width:140px">'+escBarra(s.cump,P.metaCumprimento)+'</td><td style="min-width:140px">'+escBarra(s.aprov,P.metaAproveitamento)+'</td><td>'+s.nc+'</td><td>'+s.falt+'</td></tr>'; }).join('');
+    return '<div class="esc-box"><div class="rec-hdr"><div class="rec-title">'+(titulo==='Unidade'?'🏭 Por unidade':'📦 Por categoria')+'</div><span style="font-size:11px;color:var(--txl)">clique para filtrar</span></div><div style="overflow-x:auto"><table class="esc-t"><thead><tr><th>'+titulo+'</th><th>Mot.</th><th>① Cumprimento</th><th>② Aproveitamento</th><th>Não cumpridas</th><th>A programar</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="esc-note">Sem motoristas no filtro.</td></tr>')+'</tbody></table></div></div>';
+  }
+  html += '<div class="esc-grid2" style="margin-top:10px">'+blocoGrupo('Unidade', function(m){ return m.unid; })+blocoGrupo('Categoria', function(m){ return m.cat; })+'</div>';
+
+  // ranking de motoristas (piores primeiro)
+  linhas.sort(function(a,b){
+    var sa = (a.R.cumprimento==null?2:a.R.cumprimento) + (a.R.aproveitamento==null?2:a.R.aproveitamento);
+    var sb = (b.R.cumprimento==null?2:b.R.cumprimento) + (b.R.aproveitamento==null?2:b.R.aproveitamento);
+    return sa-sb || b.R.faltam-a.R.faltam;
+  });
+  var rk = linhas.map(function(x){
+    var R=x.R, m=x.m, al=[];
+    if(R.naoCumpridas) al.push(R.naoCumpridas+' folga(s) não cumprida(s)');
+    if(R.maxSeq>6) al.push(R.maxSeq+' dias seguidos');
+    if(R.flagNaoCumpridas) al.push('trabalhou em '+R.flagNaoCumpridas+' dia(s) de folga');
+    if(m.status && m.status!=='ATIVO') al.push(m.status);
+    if(R.apurados && R.semAtividade) al.push('sem atividade na jornada');
+    return '<tr class="clic" onclick="escAbrirMot(\''+escH(m.nome).replace(/'/g,"\\'")+'\')"><td><b>'+escH(m.nome)+'</b></td><td>'+escH(m.unid)+'</td><td>'+escH(m.cat)+'</td>'
+      +'<td style="min-width:130px">'+(R.apurados && !R.semAtividade?escBarra(R.cumprimento,P.metaCumprimento):'<span class="esc-note">—</span>')+'</td>'
+      +'<td style="min-width:130px">'+(R.apurados && !R.semAtividade?escBarra(R.aproveitamento,P.metaAproveitamento):'<span class="esc-note">—</span>')+'</td>'
+      +'<td>'+R.totalFolgas+'/'+R.exigidas+'</td><td><b class="'+(R.faltam?'esc-warn':'esc-ok')+'">'+R.faltam+'</b></td><td class="esc-alerta">'+escH(al.join(' · '))+'</td></tr>';
+  }).join('');
+  html += '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">🏆 Motoristas — gargalos primeiro</div><span style="font-size:11px;color:var(--txl)">clique para abrir o calendário do motorista</span></div><div class="tbl-scroll" style="max-height:520px;overflow:auto"><table class="esc-t"><thead><tr><th>Motorista</th><th>Unidade</th><th>Categoria</th><th>① Cumprimento</th><th>② Aproveitamento</th><th>Folgas no mês</th><th>Faltam</th><th>Alertas</th></tr></thead><tbody>'+(rk||'<tr><td colspan="8" class="esc-note">Sem motoristas no filtro.</td></tr>')+'</tbody></table></div></div>';
+  html += '<div class="esc-box esc-pad esc-note" style="margin-top:10px"><b>Como ler:</b> ① <b>Cumprimento</b> = folgas tiradas ÷ folgas devidas nos dias já apurados pela jornada (domingo em viagem conta como descanso semanal; feriado não conta). ② <b>Aproveitamento</b> = dias em que o motorista rodou (jornada &gt; '+P.limKm+' km ou &gt; '+P.limDirecaoH+'h de direção, ou dia de viagem) ÷ dias disponíveis (dias apurados − folgas devidas − feriados). Motoristas afastados/internos e sem nenhuma atividade ficam fora do consolidado.</div>';
+  document.getElementById('esc-v-ind').innerHTML = html;
+}
+function escFiltrarPor(tipo, val){
+  var id = tipo==='unid' ? 'esc-f-unid' : 'esc-f-cat'; var el=document.getElementById(id); if(el){ el.value = val; } escRender();
+}
+function escAbrirMot(nome){ ESC_MOT_SEL = nome; escView('mot'); }
+
+/* ── CALENDÁRIO DO MÊS (todos os motoristas) ── */
+function escLegenda(){
+  return '<div class="esc-leg"><span><i class="c-D"></i>D domingo (descanso semanal)</span><span><i class="c-V"></i>V viagem</span><span><i class="c-VP"></i>V viagem prevista/planejada</span><span><i class="c-F"></i>F folga da volta</span><span><i class="c-FE"></i>FE feriado (não conta como folga)</span><span><i class="c-T"></i>T trabalhou (jornada) sem viagem lançada</span><span><i style="box-shadow:inset 0 0 0 2px #dc2626"></i>folga não cumprida</span></div>';
+}
+function escRenderCal(M){
+  var C = ESC_CACHE, P = C.P, lista = escFiltrados(), hoje = escHoje();
+  var d0 = Math.round(Date.UTC(M.ano,M.mes-1,1)/864e5), N = new Date(Date.UTC(M.ano,M.mes,0)).getUTCDate();
+  var th = ''; for(var i=0;i<N;i++){ var n=d0+i, w=escDow(n); th += '<th class="d'+(w===0?' dom':'')+'" title="'+ESC_DOW[w]+'">'+(i+1)+'<br><span style="font-weight:600;font-size:8.5px">'+ESC_DOW[w].slice(0,1)+'</span></th>'; }
+  var rows = lista.map(function(m){
+    var R = escMes(m, M.ano, M.mes);
+    var tds = R.dias.map(function(o){
+      var tip = escBrA(o.n)+' — '+(o.viagem?('Viagem '+(o.viagem.destino||'')+' ('+o.viagem.status+')'):'')+(o.fer?(' '+o.fer):'')+(o.folgaVolta?' Folga da volta':'')+(o.j?(' · jornada: '+Math.round(o.j.km)+' km, '+o.j.dir.toFixed(1)+'h direção'):'')+(o.naoCumprida?' · FOLGA NÃO CUMPRIDA':'');
+      var txt = o.cod==='VP' ? 'V' : o.cod;
+      return '<td class="d '+(o.cod?'c-'+o.cod:'')+(o.naoCumprida?' c-X':'')+'" title="'+escH(tip)+'"'+(o.n===hoje?' style="outline:2px solid var(--gd);outline-offset:-2px"':'')+'>'+txt+'</td>';
+    }).join('');
+    return '<tr class="clic" onclick="escAbrirMot(\''+escH(m.nome).replace(/'/g,"\\'")+'\')"><td style="white-space:nowrap;position:sticky;left:0;background:#fff;z-index:1"><b>'+escH(m.nome)+'</b><div class="esc-note">'+escH(m.unid)+' · '+escH(m.cat)+'</div></td>'
+      +'<td style="text-align:center"><b class="'+(R.faltam?'esc-warn':'esc-ok')+'">'+R.faltam+'</b></td><td style="text-align:center">'+R.totalFolgas+'/'+R.exigidas+'</td>'+tds+'</tr>';
+  }).join('');
+  var html = '<div class="esc-box"><div class="rec-hdr" style="flex-wrap:wrap;gap:8px"><div class="rec-title">🗓️ '+ESC_MESES[M.mes-1]+' de '+M.ano+' — '+lista.length+' motoristas</div>'+escLegenda()+'</div>'
+    + '<div class="tbl-scroll" style="max-height:620px;overflow:auto"><table class="esc-t esc-cal"><thead><tr><th style="position:sticky;left:0;z-index:2">Motorista</th><th>Faltam</th><th>Folgas</th>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(N+3)+'" class="esc-note">Sem motoristas no filtro.</td></tr>')+'</tbody></table></div></div>';
+  document.getElementById('esc-v-cal').innerHTML = html;
+}
+
+/* ── MOTORISTA E VIAGENS ── */
+function escRenderMot(M){
+  var C = ESC_CACHE, P = C.P, lista = escFiltrados(), hoje = escHoje();
+  var fm = (document.getElementById('esc-f-mot')||{}).value||'';
+  if(fm && C.mots.some(function(m){ return m.nome===fm; })) ESC_MOT_SEL = fm;
+  if(!ESC_MOT_SEL || !lista.some(function(m){ return m.nome===ESC_MOT_SEL; })) ESC_MOT_SEL = lista.length ? lista[0].nome : '';
+  var sel = '<select class="f-select" onchange="ESC_MOT_SEL=this.value;escRender()">'+lista.map(function(m){ return '<option'+(m.nome===ESC_MOT_SEL?' selected':'')+' value="'+escH(m.nome)+'">'+escH(m.nome)+' — '+escH(m.cat)+'</option>'; }).join('')+'</select>';
+  var m = C.mots.find(function(x){ return x.nome===ESC_MOT_SEL; });
+  var html = '<div class="esc-filtros" style="margin-bottom:8px"><div class="f-group" style="min-width:320px"><span class="f-label">Motorista</span>'+sel+'</div>'
+    + (m?'<span class="esc-note">Placa vinculada <b>'+escH(m.placa||'—')+'</b> · '+escH(m.unid)+' · '+escH(m.cat)+(m.status?' · '+escH(m.status):'')+'</span>':'')+'</div>';
+  if(!m){ document.getElementById('esc-v-mot').innerHTML = html+'<div class="esc-box esc-pad esc-note">Nenhum motorista no filtro.</div>'; return; }
+  var R = escMes(m, M.ano, M.mes);
+  function k(l,v,s,cls){ return '<div class="esc-kpi"><div class="l">'+l+'</div><div class="v '+(cls||'')+'">'+v+'</div><div class="s">'+(s||'')+'</div></div>'; }
+  html += '<div class="esc-kpis">'
+    + k('Dias de viagem no mês', R.diasViagem, R.trips.length+' viagem(ns) no mês')
+    + k('Domingos folgados na viagem', R.domViagem, 'descanso semanal na estrada')
+    + k('Domingos fora de viagem', R.domFora, R.domRestantes+' ainda por vir (a partir de hoje)')
+    + k('Folgas da volta', R.folgasVolta, '1 a cada 7 dias de viagem (> '+P.limiarDiasViagem+' dias)')
+    + k('Feriados no mês', R.feriados, 'não contam como folga')
+    + k('Total de folgas', R.totalFolgas+' de '+R.exigidas, 'exigidas no mês ('+(R.exigidas===8?'fevereiro':'9 por mês')+')', R.faltam?'esc-warn':'esc-ok')
+    + k('Faltam dar', R.faltam, R.faltam?('sugestão: dia(s) '+R.sugestao.join(', ')):'mês fechado ✅', R.faltam?'esc-bad':'esc-ok')
+    + k('Pode viajar a partir de', R.podeViajar!=null?escBrA(R.podeViajar):'—', 'depois das folgas da volta')
+    + '</div>';
+  if(R.apurados){
+    html += '<div class="esc-kpis" style="margin-top:8px">'
+      + k('① Cumprimento de folgas', escPct(R.cumprimento), R.tiradas+' de '+R.devidasAp+' devidas em '+R.apurados+' dias apurados', escCls(R.cumprimento,P.metaCumprimento))
+      + k('② Aproveitamento da escala', escPct(R.aproveitamento), R.rodados+' de '+R.disponiveis+' dias disponíveis', escCls(R.aproveitamento,P.metaAproveitamento))
+      + k('Maior sequência sem folga', R.maxSeq+' dias', R.maxSeq>6?'⚠️ acima de 6 dias seguidos':'dentro do limite', R.maxSeq>6?'esc-bad':'esc-ok')
+      + '</div>';
+  }
+  // calendário mensal visual
+  var cel = ''; for(var w=0; w<7; w++) cel += '<div class="h">'+ESC_DOW[w]+'</div>';
+  for(var b=0; b<escDow(R.d0); b++) cel += '<div class="c vazio"></div>';
+  var nomes = {D:'Domingo',V:'Viagem',VP:'Viagem prevista',F:'Folga da volta',FE:'Feriado',T:'Trabalhou'};
+  R.dias.forEach(function(o){
+    var det = [];
+    if(o.viagem && o.n===o.viagem.inicio) det.push('▶ saída');
+    if(o.viagem && o.n===o.viagem.fim) det.push('◀ retorno');
+    if(o.fer) det.push(o.fer);
+    if(o.j) det.push(Math.round(o.j.km)+' km');
+    if(o.naoCumprida) det.push('⚠ trabalhou na folga');
+    if(R.sugestao.indexOf(o.dia)>=0) det.push('💡 sugerida p/ folga');
+    cel += '<div class="c '+(o.cod?'c-'+o.cod:'')+(o.naoCumprida?' c-X':'')+(o.n===hoje?' hoje':'')+'"><div class="n">'+o.dia+'</div><div class="t">'+(nomes[o.cod]||'')+(o.cod==='D'&&o.viagem?' (em viagem)':'')+'</div><div style="font-size:9px;margin-top:2px">'+escH(det.join(' · '))+'</div></div>';
+  });
+  html += '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr" style="flex-wrap:wrap;gap:8px"><div class="rec-title">🗓️ '+escH(m.nome)+' — '+ESC_MESES[M.mes-1]+' de '+M.ano+'</div>'+escLegenda()+'</div><div class="esc-pad"><div class="esc-mes">'+cel+'</div></div></div>';
+
+  // viagens: lançado × efetivo
+  var tv = m.viagens.filter(function(v){ return v.fim >= R.d0-31 && v.inicio <= R.d1+31; }).map(function(v){
+    var f = function(a,b){ return (a==null?'—':escBr(a)) + (b!=null && a!=null && a!==b ? ' <span class="esc-alerta">('+(a-b>0?'+':'')+(a-b)+'d)</span>' : ''); };
+    var acoes = v.fonte==='manual' ? '<button class="btn-sec" style="padding:3px 8px;font-size:10px;color:#b3392c" onclick="escExcluirManual(\''+v.id+'\')">Excluir</button>' : '';
+    return '<tr><td>'+(v.fonte==='manual'?'🗒️ Planejada':'📋 Lançamento')+'</td><td>'+escH(v.placa||'—')+(v.cobrindo?' <span class="esc-chip st-planejada" title="Placa diferente da vinculada ao motorista">🔁 cobrindo</span>':'')+'</td><td>'+escH(v.categoria||'—')+'</td><td>'+escH(v.destino||'—')+'</td><td>'+escH(v.grupo||'—')+'</td>'
+      +'<td>'+escBr(v.saidaLanc)+'</td><td>'+f(v.saidaEf, v.saidaLanc)+(v.semSaidaJornada?' <span class="esc-alerta">sem saída na jornada</span>':'')+'</td>'
+      +'<td>'+(v.retornoPrev!=null?escBr(v.retornoPrev)+'<div class="esc-note">'+(v.diasPrev?v.diasPrev.toFixed(1)+' dias (ciclo)':'')+'</div>':(v.retornoPlan!=null?escBr(v.retornoPlan):'—'))+'</td>'
+      +'<td>'+escBr(v.retornoLanc)+'</td><td>'+f(v.retornoEf, v.retornoLanc)+'</td>'
+      +'<td><b>'+v.dias+'</b></td><td>'+v.nFolgas+(v.folgas.length?'<div class="esc-note">'+v.folgas.map(escBr).join(', ')+'</div>':'')+'</td><td>'+escBr(v.podeViajar)+'</td>'
+      +'<td>'+escStatusChip(v)+'</td><td class="esc-alerta">'+escH(v.alertas.join(' · '))+'</td><td>'+acoes+'</td></tr>';
+  }).join('');
+  html += '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">🚚 Viagens — lançado × efetivo da jornada</div><span style="font-size:11px;color:var(--txl)">prioridade: efetivo (jornada) → lançado → previsto (ciclo do grupo de km)</span></div>'
+    + '<div style="overflow-x:auto"><table class="esc-t"><thead><tr><th>Origem</th><th>Placa</th><th>Categoria</th><th>Destino</th><th>Grupo</th><th>Saída lançada</th><th>Saída efetiva</th><th>Retorno previsto</th><th>Retorno lançado</th><th>Retorno efetivo</th><th>Dias</th><th>Folgas da volta</th><th>Pode viajar</th><th>Status</th><th>Alertas</th><th></th></tr></thead><tbody>'
+    + (tv||'<tr><td colspan="16" class="esc-note">Nenhuma viagem lançada para este motorista no período.</td></tr>')+'</tbody></table></div></div>';
+
+  // planejar viagem (simulação)
+  var cats = (typeof FRETE_CATEGORIAS!=='undefined' ? FRETE_CATEGORIAS : []).map(function(c){ return '<option>'+escH(c.nome)+'</option>'; }).join('');
+  html += '<div class="esc-box esc-pad" style="margin-top:10px"><div style="font-size:12px;font-weight:800;color:var(--gd);margin-bottom:6px">🗒️ Planejar viagem (simulação, ainda não lançada no Frete)</div>'
+    + '<div class="esc-form"><div class="f-group"><span class="f-label">Saída</span><input type="date" class="f-select" id="esc-pl-saida"></div>'
+    + '<div class="f-group"><span class="f-label">Retorno (opcional)</span><input type="date" class="f-select" id="esc-pl-ret"></div>'
+    + '<div class="f-group"><span class="f-label">Categoria</span><select class="f-select" id="esc-pl-cat"><option value="">'+escH(m.cat||'—')+' (vinculada)</option>'+cats+'</select></div>'
+    + '<div class="f-group"><span class="f-label">Grupo de km</span><input type="number" min="1" class="f-select" id="esc-pl-grupo" placeholder="ex.: 12" style="width:90px"></div>'
+    + '<div class="f-group"><span class="f-label">Placa</span><input type="text" class="f-select" id="esc-pl-placa" placeholder="'+escH(m.placa||'')+'" style="width:100px"></div>'
+    + '<div class="f-group" style="min-width:180px"><span class="f-label">Destino / observação</span><input type="text" class="f-select" id="esc-pl-obs"></div>'
+    + '<button class="btn-sec" style="padding:7px 14px;background:var(--gd);color:#fff" onclick="escSalvarManual()">Incluir</button></div>'
+    + '<div class="esc-note" style="margin-top:6px">Sem retorno informado, a previsão usa o ciclo da categoria e do grupo de km (o mesmo cálculo do Frete/Custos). As viagens planejadas ficam salvas na nuvem e aparecem para toda a equipe.</div></div>';
+  document.getElementById('esc-v-mot').innerHTML = html;
+}
+function escSalvarManual(){
+  var g = function(id){ var e=document.getElementById(id); return e ? e.value.trim() : ''; };
+  var saida = g('esc-pl-saida'); if(!saida){ if(typeof toast==='function') toast('Informe a data de saída','error'); return; }
+  var ret = g('esc-pl-ret'); if(ret && ret < saida){ if(typeof toast==='function') toast('Retorno antes da saída','error'); return; }
+  var m = ESC_CACHE.mots.find(function(x){ return x.nome===ESC_MOT_SEL; }); if(!m) return;
+  var cat = g('esc-pl-cat') || (escCatFrete(m.cat) ? escCatFrete(m.cat).nome : m.cat);
+  var st = escLoad();
+  st.viagensManuais.push({id:'vm_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), motorista:m.nome, saida:saida, retorno:ret, categoria:cat, km_grupo:g('esc-pl-grupo'), placa:g('esc-pl-placa')||m.placa, obs:g('esc-pl-obs'), criado:new Date().toISOString()});
+  escSave(st); if(typeof toast==='function') toast('Viagem planejada incluída ✅','success');
+  escRender(true);
+}
+function escExcluirManual(id){
+  if(!confirm('Excluir esta viagem planejada?')) return;
+  var st = escLoad(); st.viagensManuais = st.viagensManuais.filter(function(v){ return v.id!==id; }); escSave(st); escRender(true);
+}
+
+/* ── A CONFERIR ── */
+function escRenderConf(M){
+  var C = ESC_CACHE;
+  var optsMot = '<option value="">— vincular a —</option><option value="__IGNORAR__">Ignorar (não é motorista próprio)</option>' + C.mots.map(function(m){ return '<option value="'+escH(m.nome)+'">'+escH(m.nome)+'</option>'; }).join('');
+  function sug(nome){ var best=null, s=0; C.mots.forEach(function(m){ var x=escSim(m.nome,nome); if(x>s){ s=x; best=m; } }); return best && s>=0.4 ? best.nome : ''; }
+  var lv = Object.keys(C.conferir.viagens).map(function(k){ var c=C.conferir.viagens[k], sg=sug(c.nome);
+    return '<tr><td><b>'+escH(c.nome)+'</b></td><td>'+c.qtd+'</td><td>'+escBrA(c.ult)+'</td><td class="esc-note">'+escH(sg||'—')+'</td><td><select class="f-select" onchange="escVincular(\''+k+'\',this.value)">'+optsMot.replace('value="'+escH(sg)+'"','value="'+escH(sg)+'"')+'</select></td></tr>'; }).join('');
+  var lj = Object.keys(C.conferir.jornada).map(function(k){ var c=C.conferir.jornada[k], sg=sug(c.nome);
+    return '<tr><td><b>'+escH(c.nome)+'</b></td><td>'+c.dias+'</td><td>'+Math.round(c.km)+'</td><td>'+escH(c.placa||'—')+'</td><td class="esc-note">'+escH(sg||'—')+'</td><td><select class="f-select" onchange="escVincular(\''+k+'\',this.value)">'+optsMot+'</select></td></tr>'; }).join('');
+  var la = C.automaticos.map(function(a){ return '<tr><td>'+escH(a.ext)+'</td><td>'+(a.origem==='jornada'?'Jornada':'Viagem')+'</td><td><b>'+escH(a.mot)+'</b></td><td><select class="f-select" onchange="escVincular(\''+a.k+'\',this.value)"><option value="">manter</option>'+optsMot.replace('<option value="">— vincular a —</option>','')+'</select></td></tr>'; }).join('');
+  var vin = Object.keys(C.st.depara).map(function(k){ var v=C.st.depara[k]; return '<tr><td>'+escH(k)+'</td><td><b>'+escH(v==='__IGNORAR__'?'(ignorado)':v)+'</b></td><td><button class="btn-sec" style="padding:3px 8px;font-size:10px" onclick="escVincular(\''+k+'\',\'\')">Desfazer</button></td></tr>'; }).join('');
+  var html = '<div class="esc-box esc-pad esc-note">Os nomes digitados nas viagens e os da jornada nem sempre são iguais ao Quadro de Motoristas. A ligação é feita pelo <b>nome</b> (nunca só pela placa, porque o motorista pode cobrir outro caminhão). Vincule uma vez e o sistema lembra para sempre.</div>'
+    + '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">📋 Motoristas das viagens sem vínculo</div><span style="font-size:11px;color:var(--txl)">essas viagens ainda não entram na escala</span></div><div style="overflow-x:auto"><table class="esc-t"><thead><tr><th>Nome na viagem</th><th>Viagens</th><th>Última saída</th><th>Sugestão</th><th>Vincular</th></tr></thead><tbody>'+(lv||'<tr><td colspan="5" class="esc-note">✅ Todas as viagens estão vinculadas.</td></tr>')+'</tbody></table></div></div>'
+    + '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">🕒 Nomes da jornada sem vínculo (com dias rodados)</div></div><div style="overflow-x:auto"><table class="esc-t"><thead><tr><th>Nome na jornada</th><th>Dias rodados</th><th>Km</th><th>Placa (pista)</th><th>Sugestão</th><th>Vincular</th></tr></thead><tbody>'+(lj||'<tr><td colspan="6" class="esc-note">✅ Toda a jornada está vinculada.</td></tr>')+'</tbody></table></div></div>'
+    + '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">🔗 Vínculos automáticos por semelhança de nome</div><span style="font-size:11px;color:var(--txl)">confira e corrija se necessário</span></div><div class="tbl-scroll" style="max-height:300px;overflow:auto"><table class="esc-t"><thead><tr><th>Nome encontrado</th><th>Origem</th><th>Vinculado a</th><th>Corrigir</th></tr></thead><tbody>'+(la||'<tr><td colspan="4" class="esc-note">Nenhum.</td></tr>')+'</tbody></table></div></div>'
+    + '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">📌 Vínculos manuais salvos</div></div><div style="overflow-x:auto"><table class="esc-t"><thead><tr><th>Nome</th><th>Vinculado a</th><th></th></tr></thead><tbody>'+(vin||'<tr><td colspan="3" class="esc-note">Nenhum.</td></tr>')+'</tbody></table></div></div>';
+  document.getElementById('esc-v-conf').innerHTML = html;
+}
+function escVincular(k, nome){
+  var st = escLoad();
+  if(!nome) delete st.depara[k]; else st.depara[k] = nome;
+  escSave(st); if(typeof toast==='function') toast(nome?'Vínculo salvo ✅':'Vínculo removido','success');
+  escRender(true);
+}
+
+/* ── REGRAS E FERIADOS ── */
+function escRenderRegras(){
+  var st = escLoad(), P = st.params;
+  function inp(k, l, s){ return '<div class="f-group" style="min-width:200px"><span class="f-label">'+l+'</span><input type="number" step="any" class="f-select" id="esc-p-'+k+'" value="'+P[k]+'"><span class="esc-note">'+(s||'')+'</span></div>'; }
+  var fer = st.feriados.slice().sort(function(a,b){ return a.data<b.data?-1:1; }).map(function(f,i){ return '<tr><td>'+escBrA(escD(f.data))+'</td><td>'+ESC_DOW[escDow(escD(f.data))]+'</td><td>'+escH(f.nome)+'</td><td><button class="btn-sec" style="padding:3px 8px;font-size:10px;color:#b3392c" onclick="escRemFeriado(\''+f.data+'\')">Remover</button></td></tr>'; }).join('');
+  var html = '<div class="esc-box esc-pad"><div style="font-size:12px;font-weight:800;color:var(--gd);margin-bottom:6px">📜 Regras da Minuta 02 (cenário 2) aplicadas</div><div class="esc-note" style="line-height:1.6">'
+    + '1. Folgas exigidas por mês = dias do mês × 2 ÷ 7, arredondado para cima → 9 (8 em fevereiro).<br>'
+    + '2. Todo domingo conta como descanso semanal — inclusive o domingo em viagem (descanso semanal da viagem).<br>'
+    + '3. Viagem com mais de '+P.limiarDiasViagem+' dias gera 1 folga da volta a cada 7 dias (arredondado para cima), tirada logo após o retorno; domingos e feriados no meio não contam.<br>'
+    + '4. Feriado não conta como folga semanal.<br>'
+    + '5. O motorista só começa nova viagem depois de tirar as folgas da volta (cl. 18 §5º).<br>'
+    + '6. O motorista da viagem é o <b>lançado</b> (pode cobrir outra placa). A previsão usa a categoria e o grupo de km da viagem.<br>'
+    + '7. Saída/retorno efetivos vêm da jornada diária: considera "rodou" o dia com mais de '+P.limKm+' km ou mais de '+P.limDirecaoH+'h de direção.</div></div>'
+    + '<div class="esc-box esc-pad" style="margin-top:10px"><div style="font-size:12px;font-weight:800;color:var(--gd);margin-bottom:6px">⚙️ Parâmetros</div><div class="esc-form">'
+    + inp('limKm','"Rodou" acima de (km/dia)') + inp('limDirecaoH','ou direção acima de (h/dia)') + inp('janelaSaidaDias','Procurar saída efetiva até (dias após carregar)')
+    + inp('limiarDiasViagem','Folga da volta para viagens acima de (dias)') + inp('maxDiasViagem','Duração máxima da viagem (dias)','em branco na minuta (cl. 16)') + inp('maxFolgasAdiadas','Máximo de folgas adiadas por viagem','em branco na minuta (cl. 18)')
+    + inp('metaCumprimento','Meta ① Cumprimento (%)') + inp('metaAproveitamento','Meta ② Aproveitamento (%)')
+    + '</div><button class="btn-sec" style="margin-top:10px;padding:8px 16px;background:var(--gd);color:#fff" onclick="escSalvarParams()">Salvar parâmetros</button></div>'
+    + '<div class="esc-box" style="margin-top:10px"><div class="rec-hdr"><div class="rec-title">📅 Feriados (não contam como folga)</div></div><div class="esc-pad esc-form"><div class="f-group"><span class="f-label">Data</span><input type="date" class="f-select" id="esc-fer-data"></div><div class="f-group" style="min-width:240px"><span class="f-label">Nome</span><input type="text" class="f-select" id="esc-fer-nome" placeholder="ex.: Aniversário da cidade"></div><button class="btn-sec" style="padding:7px 14px" onclick="escAddFeriado()">Incluir</button><span class="esc-note">Carnaval e Corpus Christi são pontos facultativos: inclua se a empresa não opera.</span></div>'
+    + '<div class="tbl-scroll" style="max-height:360px;overflow:auto"><table class="esc-t"><thead><tr><th>Data</th><th>Dia</th><th>Feriado</th><th></th></tr></thead><tbody>'+fer+'</tbody></table></div></div>';
+  document.getElementById('esc-v-regras').innerHTML = html;
+}
+function escSalvarParams(){
+  var st = escLoad();
+  Object.keys(ESC_PARAMS_PADRAO).forEach(function(k){ var e=document.getElementById('esc-p-'+k); if(e && e.value!==''){ var v=parseFloat(e.value); if(isFinite(v)) st.params[k]=v; } });
+  escSave(st); if(typeof toast==='function') toast('Parâmetros salvos ✅','success'); escRender(true);
+}
+function escAddFeriado(){
+  var d=(document.getElementById('esc-fer-data')||{}).value, n=((document.getElementById('esc-fer-nome')||{}).value||'').trim();
+  if(!d){ if(typeof toast==='function') toast('Informe a data','error'); return; }
+  var st = escLoad(); st.feriados = st.feriados.filter(function(f){ return f.data!==d; }); st.feriados.push({data:d, nome:n||'Feriado'});
+  escSave(st); escRender(true);
+}
+function escRemFeriado(d){ var st=escLoad(); st.feriados = st.feriados.filter(function(f){ return f.data!==d; }); escSave(st); escRender(true); }
+</script>
+<!-- ═══════════════ fim: ESCALA E FOLGAS ═══════════════ -->
+
 
   <!-- Modal de detalhe do motorista — aberto a partir de Ranking, Categorias ou Análise Diária -->
   <div id="jorn-mot-modal" style="display:none;position:fixed;inset:0;z-index:10003;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)this.style.display='none'">
@@ -28949,18 +29673,24 @@ function jornRenderTabAtiva(){
   else if(_jornTabAtiva==='mapacalor') jornRenderMapaCalorSemanal();
   else if(_jornTabAtiva==='diaria') jornRenderAnaliseDiaria();
   else if(_jornTabAtiva==='import') jornRenderImportPanel();
+  else if(_jornTabAtiva==='escala' && typeof escRender==='function') escRender(true);
 }
 
 // Sobrescreve jornTab (Fase 1) pra além de trocar o painel visível, já carregar
 // os dados e desenhar a tela correspondente.
 function jornTab(tab){
   _jornTabAtiva = tab;
-  ['dash','rank','mapacalor','diaria','import'].forEach(function(t){
+  ['dash','rank','mapacalor','diaria','import','escala'].forEach(function(t){
     var p=document.getElementById('jorn-panel-'+t);
     var b=document.getElementById('jorn-btn-'+t);
     if(p) p.style.display = t===tab ? 'flex' : 'none';
     if(b) b.classList.toggle('active', t===tab);
   });
+  // (16/12) Escala e Folgas tem filtros próprios (mês/unidade/categoria/motorista):
+  // esconde o filtro de período da Jornada e não roda o recálculo de horas extras.
+  var _jfw = document.getElementById('jorn-filtros-wrap');
+  if(_jfw) _jfw.style.display = tab==='escala' ? 'none' : '';
+  if(tab==='escala'){ if(typeof escInit==='function') escInit(); return; }
   jornGarantirDados();
   jornInicializarHeaderFiltro();
   if(!Object.keys(JORN_MOTORISTAS).length) jornRecalcular();
