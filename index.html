@@ -121,6 +121,32 @@ if(location.protocol!=='file:'){
   // placa normalizada (v.id) como identificador, já que ela já é única e estável.
   var FROTA_KEY = 'raguife_frota_cad_v1';
 
+  // (18/12) Armazenamento do navegador cheio não pode derrubar a conexão nem o envio.
+  // Gravações do Firebase ("firebase:...") e carimbos "__fbts" passam a cair numa
+  // cópia em memória quando o navegador não tem espaço, em vez de lançar erro.
+  // Sem isso, o Firebase falhava ao gravar "previous_websocket_failure" antes de
+  // cada conexão e o selo ficava alternando entre Offline e Sincronizado.
+  (function(){
+    try{
+      var P = Storage.prototype, _set = P.setItem, _get = P.getItem, _rem = P.removeItem, mem = {};
+      P.setItem = function(k, v){
+        try{ _set.call(this, k, v); if(this === window.localStorage) delete mem[k]; }
+        catch(e){
+          if(this === window.localStorage && (/^firebase:/.test(k) || /__fbts$/.test(k))){ mem[k] = String(v); return; }
+          throw e; // demais chaves: segue o tratamento existente (gravarLocal → memória de reserva)
+        }
+      };
+      P.getItem = function(k){
+        if(this === window.localStorage && Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+        return _get.call(this, k);
+      };
+      P.removeItem = function(k){
+        if(this === window.localStorage) delete mem[k];
+        return _rem.call(this, k);
+      };
+    }catch(e){}
+  })();
+
   // ── Guarda as funções originais do localStorage ANTES de qualquer outro script rodar ──
   var origSetItem = localStorage.setItem.bind(localStorage);
   var _rawGetItem = localStorage.getItem.bind(localStorage);
@@ -143,7 +169,16 @@ if(location.protocol!=='file:'){
       return _protoGet.call(this, k);
     };
   }catch(e){}
+  // (18/12) Bases muito grandes (ex.: Jornada, ~1,6 milhão de caracteres) ficam só
+  // em memória: a fonte oficial é a nuvem, e guardá-las no navegador enchia o
+  // espaço do site inteiro e travava a gravação de todo o resto.
+  var LIMITE_LOCAL_CARACTERES = 300000;
   function gravarLocal(key, value){
+    if(typeof value==='string' && value.length > LIMITE_LOCAL_CARACTERES){
+      try{ origRemoveItem(key); }catch(e0){} // libera o espaço da cópia antiga
+      _memoriaReserva[key] = value;
+      return true;
+    }
     try{ origSetItem(key, value); delete _memoriaReserva[key]; return true; }
     catch(e){
       // 1ª tentativa de liberar espaço: a cópia local das viagens é só cache
@@ -161,7 +196,12 @@ if(location.protocol!=='file:'){
   // Timestamp da última versão conhecida de cada chave — PERSISTIDO no localStorage
   // (não pode ficar só em memória, senão todo F5 acha que "chegou dado novo")
   function getKnownTs(key){ var t = origGetItem(key+'__fbts'); return t ? parseInt(t,10) : 0; }
-  function setKnownTs(key, ts){ origSetItem(key+'__fbts', String(ts)); }
+  // (18/12) Nunca pode lançar erro: é chamada ANTES do envio pra nuvem em _pushOne
+  // e, com o navegador cheio, o erro cancelava o envio sem nenhum aviso.
+  function setKnownTs(key, ts){
+    try{ origSetItem(key+'__fbts', String(ts)); }
+    catch(e){ _memoriaReserva[key+'__fbts'] = String(ts); } // getKnownTs já lê a memória de reserva
+  }
 
   // Fonte única da versão do código — usada no badge do topo e no Diagnóstico.
   // Formato AAAA-MM-DD-X (comparável como texto: letra mais adiante = mais nova
@@ -169,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-14-MNT';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-18-SYNC';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
