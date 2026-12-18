@@ -3379,7 +3379,8 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
       <span class="sb-lbl">Exportar Base p/ Análise</span>
     </button>
     <div class="sb-date" id="sb-date"></div>
-    <div class="sb-date" style="opacity:.6">build 2026-07-07 · fix meses 1-12</div>
+    <div class="sb-date" style="opacity:.6" id="sb-build">build ?</div>
+    <script>try{ document.getElementById('sb-build').textContent = 'build ' + (window.RAGUIFE_BUILD_LOCAL || '?'); }catch(e){}</script>
   </div>
 </div>
 
