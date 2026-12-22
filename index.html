@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-22-SIMPLES';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-22-CAL';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -8585,20 +8585,20 @@ function histExcel(){
 #jorn-panel-escala .esc-cal td.d,#jorn-panel-escala .esc-cal th.d{text-align:center;padding:4px 0;min-width:26px;width:26px;font-size:10.5px;font-weight:700}
 #jorn-panel-escala .esc-cal th.d.dom{color:#64748b}
 #jorn-panel-escala .c-D{background:#dcfce7;color:#166534}
-#jorn-panel-escala .c-V{background:#bfdbfe;color:#1e3a8a}
+#jorn-panel-escala .c-V{background:#dbeafe;color:#1e40af}
 #jorn-panel-escala .c-VP{background:repeating-linear-gradient(45deg,#dbeafe,#dbeafe 4px,#eff6ff 4px,#eff6ff 8px);color:#1e3a8a}
-#jorn-panel-escala .c-F{background:#bbf7d0;color:#14532d}
-#jorn-panel-escala .c-FE{background:#e5e7eb;color:#374151}
-#jorn-panel-escala .c-R{background:#e9d5ff;color:#5b21b6}
-#jorn-panel-escala .c-T{background:#e9d5ff;color:#5b21b6}
-#jorn-panel-escala .c-FC{background:#bbf7d0;color:#14532d}
-#jorn-panel-escala .c-O{background:#fecaca;color:#991b1b}
+#jorn-panel-escala .c-F{background:#dcfce7;color:#166534}
+#jorn-panel-escala .c-FE{background:#f8fafc;color:#94a3b8}
+#jorn-panel-escala .c-R{background:#dbeafe;color:#1e40af}
+#jorn-panel-escala .c-T{background:#dbeafe;color:#1e40af}
+#jorn-panel-escala .c-FC{background:#dcfce7;color:#166534}
+#jorn-panel-escala .c-O{background:#fee2e2;color:#991b1b}
 #jorn-panel-escala .c--{background:#f8fafc;color:#cbd5e1}
-#jorn-panel-escala .c-FP{background:#bbf7d0;color:#14532d}
-#jorn-panel-escala .c-FA{background:#fde68a;color:#78350f}
-#jorn-panel-escala .c-AT{background:#fde68a;color:#78350f}
-#jorn-panel-escala .c-AF{background:#fde68a;color:#78350f}
-#jorn-panel-escala .c-OJ{background:#e5e7eb;color:#374151}
+#jorn-panel-escala .c-FP{background:#dcfce7;color:#166534}
+#jorn-panel-escala .c-FA{background:#fef3c7;color:#92400e}
+#jorn-panel-escala .c-AT{background:#fef3c7;color:#92400e}
+#jorn-panel-escala .c-AF{background:#fef3c7;color:#92400e}
+#jorn-panel-escala .c-OJ{background:#fee2e2;color:#991b1b}
 #jorn-panel-escala .c-man{background-image:linear-gradient(135deg,rgba(15,23,42,.28) 0,rgba(15,23,42,.28) 5px,transparent 5px)}
 #jorn-panel-escala td.d.clicavel{cursor:pointer}
 #jorn-panel-escala td.d.clicavel:hover{filter:brightness(.92)}
@@ -8642,8 +8642,60 @@ function histExcel(){
 #jorn-panel-escala table.esc-saldo{table-layout:fixed;width:100%}
 #jorn-panel-escala table.esc-saldo td{white-space:normal;padding:6px 8px}
 #jorn-panel-escala .esc-sit-v{color:#1d4ed8;font-weight:700}
+#jorn-panel-escala a.esc-pv-a{font-size:10.5px;font-weight:700;color:#024f2b;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:1px 7px;margin-left:4px;text-decoration:none;white-space:nowrap}
 #jorn-panel-escala .esc-sit-f{color:#15803d;font-weight:700}
 #jorn-panel-escala .esc-sit-a{color:#b45309;font-weight:700}
+#esc-modal .esc-prog-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+#esc-modal .esc-prog-h{text-align:center;font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase}
+#esc-modal .esc-prog-d{border:1.5px solid #e5e7eb;border-radius:8px;padding:5px 2px;text-align:center;line-height:1.2;min-height:40px}
+#esc-modal .esc-prog-d b{display:block;font-size:14px}
+#esc-modal .esc-prog-d span{font-size:9.5px;color:#64748b}
+#esc-modal .esc-prog-d.livre{cursor:pointer;background:#fff}
+#esc-modal .esc-prog-d.livre:hover{border-color:#024f2b}
+#esc-modal .esc-prog-d.sel{cursor:pointer;background:#16a34a;border-color:#15803d;color:#fff}
+#esc-modal .esc-prog-d.sel span{color:#dcfce7}
+#esc-modal .esc-prog-d.v{background:#dbeafe;color:#1e3a8a;border-color:#dbeafe}
+#esc-modal .esc-prog-d.d{background:#dcfce7;color:#166534;border-color:#dcfce7}
+#esc-modal .esc-prog-d.fe{background:#f1f5f9;color:#94a3b8;border-color:#f1f5f9}
+#esc-modal .esc-prog-cont{background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#7c2d12}
+#esc-modal .esc-prog-cont.ok{background:#f0fdf4;border-color:#bbf7d0;color:#14532d}
+#jorn-panel-escala .esc-cal-top{display:flex;gap:22px;align-items:baseline;flex-wrap:wrap;font-size:12px;color:var(--txl);margin:2px 2px 8px}
+#jorn-panel-escala .esc-cal-top b{font-size:15px;color:#1f2a33;font-weight:800;margin-left:3px}
+#jorn-panel-escala .esc-cal-top .kr,#jorn-panel-escala .esc-cal2 .kr{color:#b3392c}
+#jorn-panel-escala .esc-cal-sub{margin-left:auto;font-size:11px}
+#jorn-panel-escala table.esc-cal2{border-collapse:separate;border-spacing:2px;font-size:10px;width:100%}
+#jorn-panel-escala .esc-cal2 th{font-size:9.5px;font-weight:700;color:#94a3b8;background:#fff;position:sticky;top:0;z-index:1;padding:4px 1px;text-transform:none}
+#jorn-panel-escala .esc-cal2 th.d{min-width:22px;text-align:center;line-height:1.1}
+#jorn-panel-escala .esc-cal2 th.d span{font-size:8px;font-weight:600}
+#jorn-panel-escala .esc-cal2 th.dom{color:#64748b}
+#jorn-panel-escala .esc-cal2 th.fer{color:#cbd5e1}
+#jorn-panel-escala .esc-cal2 th.hj{color:#024f2b}
+#jorn-panel-escala .esc-cal2 th.nm,#jorn-panel-escala .esc-cal2 td.nm{position:sticky;left:0;background:#fff;z-index:2;text-align:left;min-width:170px}
+#jorn-panel-escala .esc-cal2 td.nm{font-size:11px;font-weight:700;color:#1f2a33;cursor:pointer;padding:2px 6px 2px 2px;white-space:nowrap}
+#jorn-panel-escala .esc-cal2 td.nm div{font-size:9.5px;font-weight:500;color:#94a3b8}
+#jorn-panel-escala .esc-cal2 .k{text-align:center;font-size:11px;color:#334155;padding:0 5px;white-space:nowrap}
+#jorn-panel-escala .esc-cal2 td.d{height:24px;text-align:center;border-radius:4px;font-size:9.5px;font-weight:700;color:#94a3b8;background:#f8fafc}
+#jorn-panel-escala .esc-cal2 td.d.clicavel{cursor:pointer}
+#jorn-panel-escala .esc-cal2 td.d.clicavel:hover{filter:brightness(.94)}
+#jorn-panel-escala .g-v{background:#dbeafe!important;color:#1e40af!important}
+#jorn-panel-escala .g-f{background:#dcfce7!important;color:#166534!important}
+#jorn-panel-escala .g-a{background:#fef3c7!important;color:#92400e!important}
+#jorn-panel-escala .g-o{background:#fee2e2!important;color:#991b1b!important}
+#jorn-panel-escala .esc-cal2 td.fut{opacity:.6}
+#jorn-panel-escala .esc-cal2 td.gx,#jorn-panel-escala .esc-leg2 i.gx{box-shadow:inset 0 0 0 1.5px #dc2626}
+#jorn-panel-escala .esc-cal2 td.gm{background-image:linear-gradient(135deg,rgba(15,23,42,.22) 0,rgba(15,23,42,.22) 4px,transparent 4px)}
+#jorn-panel-escala .esc-cal2 td.hj{box-shadow:inset 0 0 0 1.5px #024f2b}
+#jorn-panel-escala .esc-leg2{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:11px;color:#475569;padding:8px 10px;border-top:1px solid #eef2ee}
+#jorn-panel-escala .esc-leg2 i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-3px;margin-right:4px;font-style:normal}
+#jorn-panel-escala .esc-leg2 i.gfe{width:auto;padding:0 3px;font-size:9px;font-weight:700;color:#94a3b8;background:#f8fafc;line-height:14px}
+#jorn-panel-escala .esc-leg2-cod{color:#94a3b8;font-size:10.5px;margin-left:auto}
+#jorn-panel-escala table.esc-cal2{table-layout:fixed}
+#jorn-panel-escala .esc-cal2 th,#jorn-panel-escala .esc-cal2 td{padding:0!important}
+#jorn-panel-escala .esc-cal2 col.c-nm{width:200px}
+#jorn-panel-escala .esc-cal2 col.c-k{width:58px}
+#jorn-panel-escala .esc-cal2 td.nm{padding:2px 6px 2px 2px!important;overflow:hidden;text-overflow:ellipsis}
+#jorn-panel-escala .esc-cal2 th.d,#jorn-panel-escala .esc-cal2 td.d{min-width:0}
+#jorn-panel-escala .esc-cal2 th{padding:3px 0!important}
 #esc-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9990;display:flex;align-items:center;justify-content:center}
 #esc-modal{background:#fff;border-radius:12px;width:min(520px,94vw);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25);font-size:12px}
 #esc-modal .mh{padding:12px 16px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -8754,7 +8806,8 @@ function escLoad(){
   if(!Array.isArray(o.viagensManuais)) o.viagensManuais = [];
   if(!o.depara || typeof o.depara!=='object') o.depara = {};
   if(!o.ajustes || typeof o.ajustes!=='object') o.ajustes = {};          // (21/12) lançamentos manuais por dia: 'MOTORISTA|aaaa-mm-dd' → {cod, motivo, obs, por, em}
-  if(!o.fechamentos || typeof o.fechamentos!=='object') o.fechamentos = {}; // (21/12) viagens fechadas na escala: chave da viagem → {saida, retorno, obs, por, em}
+  if(!o.fechamentos || typeof o.fechamentos!=='object') o.fechamentos = {};
+  if(!o.previsoes || typeof o.previsoes!=='object') o.previsoes = {};      // (22/12) previsão de volta informada: chave da viagem → {data, por, em} // (21/12) viagens fechadas na escala: chave da viagem → {saida, retorno, obs, por, em}
   return o;
 }
 function escUsuario(){ try{ var e=document.querySelector('.hdr-user-nome'); if(e && e.textContent.trim()) return e.textContent.trim(); }catch(x){} return (window.currentUserEmail||'usuário'); }
@@ -8995,6 +9048,8 @@ function escCalcular(forcar){
         // em andamento: previsão do ciclo, corrigida pela jornada
         v.status='prevista'; var fe = ref!=null ? ref : v.inicio;
         if(v.retornoInformado!=null) fe = Math.max(fe, v.retornoInformado);
+        var pvM = st.previsoes[v.key], pvD = pvM ? escD(pvM.data) : null;
+        if(pvD!=null){ fe = Math.max(pvD, v.inicio); v.prevManual = pvM; v.notas.push('previsão de volta '+escBr(pvD)+' informada por '+(pvM.por||'—')); }
         var ult = null, kmV = 0;
         if(ultImp!=null) for(var d3=v.inicio; d3<=ultImp; d3++){ if(m.jorn[d3]){ kmV += m.jorn[d3].km||0; if(m.jorn[d3].rodou) ult=d3; } }
         v.kmRodado = kmV; v.ultRodou = ult;
@@ -9341,18 +9396,22 @@ function escSaldo(M){
       else { if(desc) previstas++; if(proxLivre==null && !o.viagem && o.dow!==0 && !o.fer && !descanso[o.cod] && !o.ajuste) proxLivre = o.n; }
     });
     var faltam = Math.max(0, R.exigidas - tiradas - previstas);
-    var sit = '—', sitCls = '';
+    var sit = '—', sitCls = '', sitKey = null;
     if(hojeO){
-      if(hojeO.cod==='V'||hojeO.cod==='VP'||(hojeO.cod==='D'&&hojeO.viagem)){ sit = 'Em viagem'+(hojeO.viagem?' · volta '+(hojeO.viagem.aguardandoConf?'a confirmar':escBr(hojeO.viagem.fim)):''); sitCls='esc-sit-v'; }
+      if(hojeO.cod==='V'||hojeO.cod==='VP'||(hojeO.cod==='D'&&hojeO.viagem)){ sit = 'Em viagem'+(hojeO.viagem?' · volta '+(hojeO.viagem.aguardandoConf?'a confirmar':escBr(hojeO.viagem.fim)+(hojeO.viagem.prevManual?' ✎':'')):''); sitCls='esc-sit-v'; if(hojeO.viagem && hojeO.viagem.status==='prevista') sitKey = hojeO.viagem.key; }
       else if(descanso[hojeO.cod]){ sit = 'De folga'; sitCls='esc-sit-f'; }
       else if(hojeO.cod==='FA'||hojeO.cod==='AT'||hojeO.cod==='AF'){ sit = (ESC_AJ[hojeO.cod]||{}).nome||'Ausente'; sitCls='esc-sit-a'; }
       else sit = 'Disponível';
     }
     var nivel = faltam===0 ? 0 : (faltam <= 2 && faltam < restam ? 1 : 2);
     if(seqHoje >= 6) nivel = 2;
-    linhas.push({m:m, R:R, tiradas:tiradas, previstas:previstas, faltam:faltam, sit:sit, sitCls:sitCls, nivel:nivel, seq:seqHoje, prox:proxLivre});
+    var temProg = R.dias.some(function(o){ return o.n>hoje && o.cod==='FP'; });
+    linhas.push({sitKey:sitKey, temProg:temProg, m:m, R:R, tiradas:tiradas, previstas:previstas, faltam:faltam, sit:sit, sitCls:sitCls, nivel:nivel, seq:seqHoje, prox:proxLivre});
   });
   linhas.sort(function(a,b){ return b.nivel-a.nivel || b.faltam-a.faltam || a.m.nome.localeCompare(b.m.nome); });
+  // mantém a posição de quem acabou de ter folga programada (não some da vista ao salvar)
+  if(window._escManterOrdem && window._escOrdemSaldo && window._escOrdemSaldo.mes===M.ano*100+M.mes){ var ord = window._escOrdemSaldo.nomes; linhas.sort(function(a,b){ var ia=ord.indexOf(a.m.nome), ib=ord.indexOf(b.m.nome); if(ia<0) ia=1e6; if(ib<0) ib=1e6; return ia-ib; }); }
+  window._escOrdemSaldo = {mes:M.ano*100+M.mes, nomes:linhas.map(function(x){ return x.m.nome; })};
   return {linhas:linhas, restam:restam, cump:T.dev?T.tir/T.dev:null, aprov:T.disp?T.rod/T.disp:null};
 }
 function escSaldoHtml(M){
@@ -9365,15 +9424,106 @@ function escSaldoHtml(M){
     var m = l.m, nm = escH(m.nome).replace(/'/g,"\\'");
     var obs = l.seq>=6 ? '<div class="esc-note esc-bad" style="font-weight:700">'+l.seq+' dias seguidos sem folga</div>' : '';
     return '<tr><td><span style="color:'+cor[l.nivel]+';font-size:14px">●</span> <b class="clic" style="cursor:pointer" onclick="escAbrirMot(\''+nm+'\')">'+escH(m.nome)+'</b><div class="esc-note">'+escH(m.unid)+' · '+escH(m.cat)+'</div></td>'
-      +'<td class="'+l.sitCls+'">'+escH(l.sit)+obs+'</td>'
+      +'<td class="'+l.sitCls+'">'+escH(l.sit)+(l.sitKey?' <a href="javascript:void(0)" class="esc-pv-a" onclick="escEditarVolta(\''+escH(l.sitKey).replace(/'/g,"\\'")+'\')">alterar volta</a>':'')+obs+'</td>'
       +'<td class="n">'+l.tiradas+'</td><td class="n">'+l.previstas+'</td>'
       +'<td class="n" style="font-weight:800;font-size:14px;color:'+cor[l.nivel]+'">'+l.faltam+'</td>'
-      +'<td style="text-align:right">'+(l.faltam>0 && l.prox!=null ? '<button class="esc-q-b ok" onclick="escAbrirDia(\''+nm+'\','+l.prox+')">Programar folga</button>' : '')+'</td></tr>';
+      +'<td style="text-align:right">'+(l.faltam>0 ? '<button class="esc-q-b ok" onclick="escProgramar(\''+nm+'\')">Programar folgas</button>' : (l.temProg ? '<button class="esc-q-b" onclick="escProgramar(\''+nm+'\')">Ver / alterar</button>' : ''))+'</td></tr>';
   }).join('');
   html += '<div class="esc-box"><table class="esc-t esc-saldo"><colgroup><col style="width:30%"><col style="width:26%"><col style="width:10%"><col style="width:11%"><col style="width:9%"><col style="width:14%"></colgroup><thead><tr><th>Motorista</th><th>Hoje</th><th style="text-align:right">Tiradas</th><th style="text-align:right">Previstas*</th><th style="text-align:right">Faltam</th><th></th></tr></thead><tbody>'
     + (rows || '<tr><td colspan="6" class="esc-note">Nenhum motorista no filtro.</td></tr>')
-    + '</tbody></table><div class="esc-pad esc-note">* Previstas = domingos que ainda vêm no mês + folgas da volta + folgas programadas. ● verde: fecha o mês · amarelo: faltam até 2 · vermelho: faltam mais de 2 ou está 6+ dias sem folga. "Programar folga" abre o próximo dia livre — dá para trocar a data na janela.</div></div>';
+    + '</tbody></table><div class="esc-pad esc-note">* Previstas = domingos que ainda vêm no mês + folgas da volta + folgas programadas. ● verde: fecha o mês · amarelo: faltam até 2 · vermelho: faltam mais de 2 ou está 6+ dias sem folga. Em "Programar folgas" você marca vários dias de uma vez. A lista fica na mesma ordem enquanto você programa; para reordenar, clique em ⟳ Atualizar dados.</div></div>';
   return html;
+}
+
+/* (22/12) Programar folgas: vários dias de uma vez, com contador do que falta */
+var ESC_PROG = null;
+function escProgramar(nome){
+  var C = ESC_CACHE, M = escMesSel(), m = C.mots.find(function(x){ return x.nome===nome; }); if(!m) return;
+  var S = escSaldo(M), l = S.linhas.find(function(x){ return x.m.nome===nome; }); if(!l) return;
+  var hoje = escHoje(), dias = l.R.dias.filter(function(o){ return o.n>hoje && !o.foraPeriodo; });
+  var base = l.faltam + dias.filter(function(o){ return o.cod==='FP'; }).length;   // quantas faltam sem contar as já programadas
+  var sel = {}; dias.forEach(function(o){ if(o.cod==='FP') sel[o.n]=1; });
+  if(!Object.keys(sel).length && base>0){   // sugestão inicial: dias livres espalhados
+    var livres = dias.filter(function(o){ return escProgLivre(o); });
+    var passo = livres.length > base ? livres.length/base : 1;
+    for(var k=0; k<Math.min(base, livres.length); k++) sel[livres[Math.floor(k*passo)].n]=1;
+  }
+  ESC_PROG = {nome:nome, m:m, dias:dias, base:base, sel:sel, orig:dias.filter(function(o){ return o.cod==='FP'; }).map(function(o){ return o.n; })};
+  var bg = document.createElement('div'); bg.id='esc-modal-bg';
+  bg.onclick = function(e){ if(e.target===bg) escFecharModal(); };
+  bg.innerHTML = '<div id="esc-modal" style="width:min(620px,95vw)"><div class="mh"><div><div style="font-size:14px;font-weight:800;color:#024f2b">Programar folgas — '+escH(m.nome)+'</div><div style="color:#64748b">'+ESC_MESES[M.mes-1]+' de '+M.ano+' · '+escH(m.unid)+' · '+escH(m.cat)+'</div></div><button class="btn-sec" style="padding:3px 9px" onclick="escFecharModal()">✕</button></div>'
+    + '<div class="mb"><div id="esc-prog-cont"></div><div class="esc-prog-grid" id="esc-prog-grid"></div>'
+    + '<div style="font-size:10.5px;color:#64748b">Clique nos dias para marcar ou desmarcar. Domingos já contam como folga. Dias em viagem e feriados não podem ser marcados. Para férias ou atestado, use o clique no dia no Calendário.</div></div>'
+    + '<div class="mf"><button class="btn-sec" onclick="escProgLimpar()">Limpar seleção</button><span style="flex:1"></span><button class="btn-sec" onclick="escFecharModal()">Cancelar</button><button class="btn-sec" style="background:#024f2b;color:#fff;border:none;font-weight:800" onclick="escProgSalvar()">Salvar folgas</button></div></div>';
+  document.body.appendChild(bg);
+  escProgDesenhar();
+}
+function escProgLivre(o){ return !o.viagem && o.dow!==0 && !o.fer && o.cod!=='F' && !(o.ajuste && o.cod!=='FP'); }
+function escProgDesenhar(){
+  var P = ESC_PROG; if(!P) return;
+  var n = Object.keys(P.sel).length, falta = Math.max(0, P.base - n);
+  var cont = document.getElementById('esc-prog-cont');
+  if(cont) cont.innerHTML = '<div class="esc-prog-cont '+(falta?'':'ok')+'"><b>'+n+'</b> folga(s) marcada(s) · '+(falta ? 'ainda falta(m) <b>'+falta+'</b> para fechar o mês' : '✅ fecha o mês')+(n>P.base?' <span style="color:#b45309">(marcou '+(n-P.base)+' a mais que o necessário)</span>':'')+'</div>';
+  var g = document.getElementById('esc-prog-grid'); if(!g) return;
+  var cab = ESC_DOW.map(function(d){ return '<div class="esc-prog-h">'+d+'</div>'; }).join('');
+  var vazios = P.dias.length ? P.dias[0].dow : 0, cel = '';
+  for(var i=0;i<vazios;i++) cel += '<div></div>';
+  P.dias.forEach(function(o){
+    var tipo, txt, clk = false;
+    if(o.viagem){ tipo='v'; txt='viagem'; }
+    else if(o.dow===0){ tipo='d'; txt='domingo'; }
+    else if(o.fer){ tipo='fe'; txt='feriado'; }
+    else if(o.cod==='F'){ tipo='d'; txt='folga da volta'; }
+    else if(o.ajuste && o.cod!=='FP'){ tipo='fe'; txt=(ESC_AJ[o.ajuste.cod]||{}).nome||'lançado'; }
+    else { clk = true; tipo = P.sel[o.n] ? 'sel' : 'livre'; txt = P.sel[o.n] ? 'folga' : 'livre'; }
+    cel += '<div class="esc-prog-d '+tipo+'"'+(clk?' onclick="escProgToggle('+o.n+')" title="clique para marcar/desmarcar"':' title="'+escH(txt)+'"')+'><b>'+o.dia+'</b><span>'+escH(txt)+'</span></div>';
+  });
+  g.innerHTML = cab + cel;
+}
+function escProgToggle(n){ var P=ESC_PROG; if(!P) return; if(P.sel[n]) delete P.sel[n]; else P.sel[n]=1; escProgDesenhar(); }
+function escProgLimpar(){ if(!ESC_PROG) return; ESC_PROG.sel = {}; escProgDesenhar(); }
+function escProgSalvar(){
+  var P = ESC_PROG; if(!P) return;
+  var st = escLoad(), lote = 'l_'+Date.now().toString(36), em = new Date().toISOString(), por = escUsuario(), novas = 0, tiradas = 0;
+  P.orig.forEach(function(n){ if(!P.sel[n]){ delete st.ajustes[P.nome+'|'+escIso(n)]; tiradas++; } });
+  Object.keys(P.sel).forEach(function(k){ var n=+k, key=P.nome+'|'+escIso(n); if(P.orig.indexOf(n)<0){ st.ajustes[key] = {cod:'FP', motivo:'Folga programada', obs:'', por:por, em:em, lote:lote}; novas++; } });
+  escSave(st); escFecharModal(); ESC_PROG = null; window._escManterOrdem = true;
+  if(typeof toast==='function') toast('Folgas salvas ✅ ('+novas+' nova(s)'+(tiradas?', '+tiradas+' removida(s)':'')+')','success');
+  escRender(true);
+}
+
+/* (22/12) Previsão de volta informada pelo tráfego */
+function escAcharViagem(key){ var r=null; (ESC_CACHE.mots||[]).some(function(m){ return m.viagens.some(function(v){ if(v.key===key){ r={m:m, v:v}; return true; } }); }); return r; }
+function escEditarVolta(key){
+  var x = escAcharViagem(key); if(!x) return;
+  var v = x.v, m = x.m, hoje = escHoje(), pv = ESC_CACHE.st.previsoes[key];
+  var atual = pv ? escD(pv.data) : (v.fim>=hoje ? v.fim : hoje+1);
+  var bg = document.createElement('div'); bg.id='esc-modal-bg';
+  bg.onclick = function(e){ if(e.target===bg) escFecharModal(); };
+  bg.innerHTML = '<div id="esc-modal"><div class="mh"><div><div style="font-size:14px;font-weight:800;color:#024f2b">Previsão de volta — '+escH(m.nome)+'</div><div style="color:#64748b">'+escH(v.placa||'')+' · '+escH(v.destino||'')+'</div></div><button class="btn-sec" style="padding:3px 9px" onclick="escFecharModal()">✕</button></div>'
+    + '<div class="mb"><div class="info">Carregou <b>'+escBr(v.saidaLanc)+'</b>'+(v.saidaEf!=null?' · saiu <b>'+escBr(v.saidaEf)+'</b> (jornada)':'')
+    + (v.retornoPrev!=null?'<br>Previsão pelo ciclo da categoria: <b>'+escBr(v.retornoPrev)+'</b>':'')
+    + (v.ultRodou!=null?'<br>Último dia rodando na jornada: <b>'+escBr(v.ultRodou)+'</b>':'')
+    + (pv?'<br>Previsão informada por '+escH(pv.por||'—')+' em '+new Date(pv.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+'</div>'
+    + '<div><div class="lbl">Quando ele deve chegar na empresa?</div><input type="date" id="esc-pv-d" value="'+escIso(atual)+'" min="'+escIso(v.inicio)+'"></div>'
+    + '<div style="font-size:10.5px;color:#64748b">A escala considera ele em viagem até essa data e já projeta as folgas da volta. Quando a jornada for importada, ela confirma ou corrige. Se ele já chegou, use "Confirmar volta" na lista de perguntas.</div></div>'
+    + '<div class="mf">'+(pv?'<button class="btn-sec" style="color:#b3392c;margin-right:auto" onclick="escSalvarPrevisao(\''+escH(key).replace(/'/g,"\\'")+'\',true)">Usar a previsão do sistema</button>':'')+'<button class="btn-sec" onclick="escFecharModal()">Cancelar</button><button class="btn-sec" style="background:#024f2b;color:#fff;border:none;font-weight:800" onclick="escSalvarPrevisao(\''+escH(key).replace(/'/g,"\\'")+'\',false)">Salvar previsão</button></div></div>';
+  document.body.appendChild(bg);
+}
+function escSalvarPrevisao(key, remover){
+  var x = escAcharViagem(key); if(!x) return;
+  var st = escLoad();
+  if(remover) delete st.previsoes[key];
+  else {
+    var d = (document.getElementById('esc-pv-d')||{}).value;
+    if(!d){ if(typeof toast==='function') toast('Informe a data','error'); return; }
+    if(escD(d) < x.v.inicio){ if(typeof toast==='function') toast('A volta não pode ser antes da saída','error'); return; }
+    st.previsoes[key] = {data:d, motorista:x.m.nome, placa:x.v.placa||'', destino:x.v.destino||'', por:escUsuario(), em:new Date().toISOString()};
+  }
+  var f = st.fechamentos[key]; if(f && f.emViagem) delete st.fechamentos[key];   // a previsão substitui o "ainda em viagem"
+  escSave(st); escFecharModal(); window._escManterOrdem = true;
+  if(typeof toast==='function') toast(remover?'Voltou a usar a previsão do sistema':'Previsão de volta salva ✅','success');
+  escRender(true);
 }
 
 function escRenderFech(M){
@@ -9398,7 +9548,7 @@ function escRenderFech(M){
       function b(txt, js, cls){ return '<button class="esc-q-b'+(cls?' '+cls:'')+'" onclick="'+js+'">'+txt+'</button>'; }
       if(x.tipo==='volta'){
         bt = '<span class="esc-q-dt">Voltou em <input type="date" id="esc-q-d-'+i+'" value="'+escIso(x.sug)+'" max="'+escIso(hoje)+'"></span>'
-           + b('✔ Confirmar volta', 'escResp('+i+',\'volta\')', 'ok') + b('🚚 Ainda está em viagem', 'escResp('+i+',\'emviagem\')');
+           + b('✔ Confirmar volta', 'escResp('+i+',\'volta\')', 'ok') + b('🚚 Ainda em viagem — informar previsão', 'escEditarVolta(\''+escH(x.v.key).replace(/'/g,"\\'")+'\')');
       } else if(x.tipo==='chegada'){
         bt = b('Chegou '+escBr(x.v.retornoEf)+' (jornada)', 'escResp('+i+',\'chegJorn\')', 'ok') + b('Chegou '+escBr(x.v.retornoLanc)+' (lançado)', 'escResp('+i+',\'chegLanc\')');
       } else if(x.tipo==='semsaida'){
@@ -9416,7 +9566,7 @@ function escRenderFech(M){
     });
     html += '</div>';
   }
-  html += escSaldoHtml(M);
+  html += escSaldoHtml(M); window._escManterOrdem = false;
   var nConf = 0; try{ var cf=ESC_CACHE.conferir; nConf = Object.keys(cf.viagens||{}).length + Object.keys(cf.jornada||{}).length; }catch(e){}
   html += '<div class="esc-box esc-pad esc-note" style="margin-top:10px">💡 Férias, atestado ou folga em outro dia? Clique no dia no <b>🗓️ Calendário</b>.'+(nConf?' · <a href="javascript:void(0)" onclick="escView(\'conf\')" style="color:#b45309;font-weight:700">🔗 '+nConf+' nome(s) da jornada ou do Frete sem vínculo com o cadastro — ver</a>':'')+'</div>';
 
@@ -9425,11 +9575,12 @@ function escRenderFech(M){
   Object.keys(st.fechamentos).forEach(function(k){ var f=st.fechamentos[k]; ult.push({tipo:'v', k:k, em:f.em||'', por:f.por,
     txt: f.emViagem ? escH(f.motorista||'—')+': <b>ainda em viagem</b>'+(f.destino?' ('+escH(f.destino)+')':'')
                     : escH(f.motorista||'—')+': viagem'+(f.destino?' para '+escH(f.destino):'')+' <b>fechada</b> — '+escBr(escD(f.saida))+' a '+escBr(escD(f.retorno))+(f.obs?' · '+escH(f.obs):'')}); });
+  Object.keys(st.previsoes).forEach(function(k){ var f=st.previsoes[k]; ult.push({tipo:'p', k:k, em:f.em||'', por:f.por, txt:escH(f.motorista||'—')+': previsão de volta <b>'+escBr(escD(f.data))+'</b>'+(f.destino?' ('+escH(f.destino)+')':'')}); });
   var agr = {};
   Object.keys(st.ajustes).forEach(function(k){ var a=st.ajustes[k], p=k.split('|'); var g=(a.lote||k); var x=agr[g]||(agr[g]={tipo:'a', ks:[], em:a.em||'', mot:p[0], cod:a.cod, motivo:a.motivo, obs:a.obs, por:a.por, dias:[]}); x.ks.push(k); x.dias.push(escD(p[1])); });
   Object.keys(agr).forEach(function(g){ var x=agr[g]; x.dias.sort(function(a,b){return a-b;}); x.txt = escH(x.mot)+': <b>'+escH(x.motivo||(ESC_AJ[x.cod]||{}).nome||x.cod)+'</b> — '+escBr(x.dias[0])+(x.dias.length>1?' a '+escBr(x.dias[x.dias.length-1])+' ('+x.dias.length+' dias)':'')+(x.obs?' · '+escH(x.obs):''); ult.push(x); });
   ult.sort(function(a,b){ return (b.em||'').localeCompare(a.em||''); });
-  var lu = ult.slice(0,12).map(function(x){ return '<tr><td style="white-space:nowrap">'+(x.em?new Date(x.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')+'</td><td>'+escH(String(x.por||'—'))+'</td><td>'+x.txt+'</td><td style="text-align:right"><button class="btn-sec" style="padding:3px 8px;font-size:10px" onclick="'+(x.tipo==='v'?'escDesfazerFech(\''+escH(x.k).replace(/'/g,"\\'")+'\')':'escDesfazerAj('+escH(JSON.stringify(x.ks))+')')+'">Desfazer</button></td></tr>'; }).join('');
+  var lu = ult.slice(0,12).map(function(x){ return '<tr><td style="white-space:nowrap">'+(x.em?new Date(x.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')+'</td><td>'+escH(String(x.por||'—'))+'</td><td>'+x.txt+'</td><td style="text-align:right"><button class="btn-sec" style="padding:3px 8px;font-size:10px" onclick="'+(x.tipo==='p'?'escDesfazerPrev(\''+escH(x.k).replace(/'/g,"\\'")+'\')':x.tipo==='v'?'escDesfazerFech(\''+escH(x.k).replace(/'/g,"\\'")+'\')':'escDesfazerAj('+escH(JSON.stringify(x.ks))+')')+'">Desfazer</button></td></tr>'; }).join('');
   html += '<details class="esc-box" style="margin-top:10px"'+(lu?'':' ')+'><summary class="rec-hdr" style="cursor:pointer"><div class="rec-title">🕘 Respostas já dadas ('+ult.length+')</div><span style="font-size:11px;color:var(--txl)">clique para ver · salvas na nuvem para toda a equipe</span></summary><div style="overflow-x:auto"><table class="esc-t"><tbody>'+(lu||'<tr><td class="esc-note">Nenhuma ainda.</td></tr>')+'</tbody></table></div></details>';
   document.getElementById('esc-v-fech').innerHTML = html;
 }
@@ -9453,8 +9604,9 @@ function escResp(i, acao, motivo){
     var mot = motivo; if(acao==='T' && x.b.para && String(motivo).indexOf('Cobrindo')===0) mot = 'Cobrindo viagem de '+x.b.para;
     escGravarAjustes(x.m.nome, x.b.dias, acao, mot, ''); msg = x.b.dias.length+' dia(s) salvos ✅';
   }
-  if(typeof toast==='function') toast(msg,'success'); escRender(true);
+  if(typeof toast==='function') toast(msg,'success'); window._escManterOrdem = true; escRender(true);
 }
+function escDesfazerPrev(k){ if(!confirm('Desfazer esta previsão de volta?')) return; var st=escLoad(); delete st.previsoes[k]; escSave(st); escRender(true); }
 function escDesfazerFech(k){ if(!confirm('Desfazer o fechamento desta viagem?')) return; var st=escLoad(); delete st.fechamentos[k]; escSave(st); escRender(true); }
 function escDesfazerAj(ks){ if(!confirm('Desfazer este lançamento manual ('+ks.length+' dia(s))?')) return; var st=escLoad(); ks.forEach(function(k){ delete st.ajustes[k]; }); escSave(st); escRender(true); }
 function escGravarAjustes(nome, dias, cod, motivo, obs){
@@ -9517,7 +9669,7 @@ function escSalvarDia(remover){
   var dias = []; for(var d=md.n; d<=ate; d++) dias.push(d);
   if(remover) dias = [md.n];
   escGravarAjustes(md.nome, dias, c, (document.getElementById('esc-md-mot')||{}).value||'', ((document.getElementById('esc-md-obs')||{}).value||'').trim());
-  escFecharModal(); if(typeof toast==='function') toast(remover?'Lançamento removido':'Salvo ✅ ('+dias.length+' dia(s))','success'); escRender(true);
+  escFecharModal(); window._escManterOrdem = true; if(typeof toast==='function') toast(remover?'Lançamento removido':'Salvo ✅ ('+dias.length+' dia(s))','success'); escRender(true);
 }
 
 /* ── INDICADORES ── */
@@ -9591,28 +9743,44 @@ function escAbrirMot(nome){ ESC_MOT_SEL = nome; escView('mot'); }
 
 /* ── CALENDÁRIO DO MÊS (todos os motoristas) ── */
 function escLegenda(){
-  return '<div class="esc-leg"><span><i class="c-V"></i>Viagem</span><span><i class="c-T"></i>Trabalho fora de viagem</span><span><i class="c-F"></i>Folga (domingo, folga da volta, folga)</span>'
-    + '<span><i class="c-AT"></i>Ausência (falta, atestado, férias)</span><span><i class="c-O"></i>Parado sem motivo</span><span><i class="c-FE"></i>Feriado</span>'
-    + '<span><i class="c-F c-X"></i>trabalhou na folga</span><span style="color:var(--txl)">a letra no quadrinho é o detalhe — passe o mouse · clique no dia para lançar</span></div>';
+  return '<div class="esc-leg2"><span><i class="g-v"></i>Viagem</span><span><i class="g-f"></i>Folga</span><span><i class="g-a"></i>Ausência</span><span><i class="g-o"></i>Parado</span><span><i class="g-f gx"></i>Trabalhou na folga</span><span><i class="gfe">FE</i>Feriado</span>'
+    + '<span class="esc-leg2-cod">V viagem · D domingo · F folga · FA falta · AT atestado · AF férias/afastado · O parado sem motivo · PJ parado justificado</span></div>';
 }
+function escGrupo(o){ var c=o.cod;
+  if(c==='V'||c==='VP'||c==='R'||c==='T') return 'v';
+  if(c==='D'||c==='F'||c==='FC'||c==='FP') return 'f';
+  if(c==='FA'||c==='AT'||c==='AF') return 'a';
+  if(c==='O'||c==='OJ') return 'o';
+  return ''; }
+function escLetra(o){ var c=o.cod;
+  if(c==='V'||c==='VP'||c==='R'||c==='T') return 'V';
+  if(c==='F'||c==='FC'||c==='FP') return 'F';
+  if(c==='OJ') return 'PJ';
+  if(c==='-') return '';
+  return c||''; }
 function escRenderCal(M){
   var C = ESC_CACHE, P = C.P, lista = escFiltrados(), hoje = escHoje();
   var d0 = Math.round(Date.UTC(M.ano,M.mes-1,1)/864e5), N = new Date(Date.UTC(M.ano,M.mes,0)).getUTCDate();
-  var th = ''; for(var i=0;i<N;i++){ var n=d0+i, w=escDow(n); th += '<th class="d'+(w===0?' dom':'')+'" title="'+ESC_DOW[w]+'">'+(i+1)+'<br><span style="font-weight:600;font-size:8.5px">'+ESC_DOW[w].slice(0,1)+'</span></th>'; }
+  var th = ''; for(var i=0;i<N;i++){ var n=d0+i, w=escDow(n), fer=C.ferSet[n]; th += '<th class="d'+(w===0?' dom':'')+(fer?' fer':'')+(n===hoje?' hj':'')+'" title="'+ESC_DOW[w]+(fer?' · '+escH(fer):'')+'">'+(i+1)+'<br><span>'+ESC_DOW[w].slice(0,1)+'</span></th>'; }
+  var nomes = {V:'Viagem',VP:'Viagem (prevista)',R:'Rodou (sem viagem lançada no nome dele)',T:'Rodou / trabalhou',D:'Domingo',F:'Folga da volta',FC:'Folga',FP:'Folga programada',FE:'Feriado',FA:'Falta',AT:'Atestado',AF:'Férias / afastado',O:'Parado sem motivo',OJ:'Parado justificado'};
   var rows = lista.map(function(m){
     var R = escMes(m, M.ano, M.mes);
+    var prod = R.disponiveis ? Math.min(R.rodados,R.disponiveis)/R.disponiveis : null;
     var tds = R.dias.map(function(o){
-      var tip = escBrA(o.n)+' — '+(o.viagem?('Viagem '+(o.viagem.destino||'')+' ('+o.viagem.status+')'):'')+(o.fer?(' '+o.fer):'')+(o.folgaVolta?' Folga da volta':'')+(o.j?(' · jornada: '+Math.round(o.j.km)+' km, '+o.j.dir.toFixed(1)+'h direção'):'')+(o.naoCumprida?' · FOLGA NÃO CUMPRIDA':'')+(o.lancadaPara?' · viagem da placa '+o.placaJorn+' lançada para '+o.lancadaPara:'');
-      var txt = o.cod==='VP' ? 'V' : (o.cod==='-' ? '' : (o.cod==='FP' ? 'F' : (o.cod==='OJ' ? 'PJ' : o.cod)));
-      if(o.ajuste) tip += ' · LANÇADO À MÃO: '+((ESC_AJ[o.ajuste.cod]||{}).nome||'')+(o.ajuste.motivo?' — '+o.ajuste.motivo:'')+' (por '+(o.ajuste.por||'—')+')';
-      var clk = o.foraPeriodo ? '' : ' clicavel" onclick="event.stopPropagation();escAbrirDia(\''+escH(m.nome).replace(/'/g,"\\'")+'\','+o.n+')';
-      return '<td class="d '+(o.cod?'c-'+o.cod:'')+(o.naoCumprida?' c-X':'')+(o.ajuste?' c-man':'')+clk+'" title="'+escH(tip+(o.foraPeriodo?'':' · clique para lançar'))+'"'+(o.n===hoje?' style="outline:2px solid var(--gd);outline-offset:-2px"':'')+'>'+txt+'</td>';
+      var tip = escBrA(o.n)+' — '+(nomes[o.cod]||'—')+(o.viagem?' · '+(o.viagem.destino||'viagem'):'')+(o.fer?' · '+o.fer:'')+(o.j&&o.j.km?' · '+Math.round(o.j.km)+' km':'')+(o.naoCumprida?' · TRABALHOU NA FOLGA':'');
+      if(o.ajuste) tip += ' · lançado por '+(o.ajuste.por||'—')+(o.ajuste.motivo?': '+o.ajuste.motivo:'');
+      var g = escGrupo(o), clk = o.foraPeriodo ? '' : ' onclick="event.stopPropagation();escAbrirDia(\''+escH(m.nome).replace(/'/g,"\\'")+'\','+o.n+')"';
+      return '<td class="d g'+(g?'-'+g:'')+(o.n>hoje?' fut':'')+(o.naoCumprida?' gx':'')+(o.ajuste?' gm':'')+(o.foraPeriodo?'':' clicavel')+(o.n===hoje?' hj':'')+'" title="'+escH(tip)+'"'+clk+'>'+escLetra(o)+'</td>';
     }).join('');
-    return '<tr class="clic" onclick="escAbrirMot(\''+escH(m.nome).replace(/'/g,"\\'")+'\')"><td style="white-space:nowrap;position:sticky;left:0;background:#fff;z-index:1"><b>'+escH(m.nome)+'</b><div class="esc-note">'+escH(m.unid)+' · '+escH(m.cat)+'</div></td>'
-      +'<td style="text-align:center"><b class="'+(R.faltam?'esc-warn':'esc-ok')+'">'+R.faltam+'</b></td><td style="text-align:center">'+R.totalFolgas+'/'+R.exigidas+'</td>'+tds+'</tr>';
+    return '<tr><td class="nm" title="'+escH(m.nome)+' — clique para abrir'+'" onclick="escAbrirMot(\''+escH(m.nome).replace(/'/g,"\\'")+'\')">'+escH(m.nome)+'<div>'+escH(m.cat)+'</div></td>'
+      +'<td class="k">'+R.totalFolgas+'/'+R.exigidas+'</td>'
+      +'<td class="k">'+(prod==null?'—':Math.round(prod*100)+'%')+'</td>'
+      +'<td class="k'+(prod!=null&&prod<1?' kr':'')+'">'+(prod==null?'—':Math.round((1-prod)*100)+'%')+'</td>'+tds+'</tr>';
   }).join('');
-  var html = '<div class="esc-box"><div class="rec-hdr" style="flex-wrap:wrap;gap:8px"><div class="rec-title">🗓️ '+ESC_MESES[M.mes-1]+' de '+M.ano+' — '+lista.length+' motoristas</div>'+escLegenda()+'</div>'
-    + '<div class="tbl-scroll" style="max-height:620px;overflow:auto"><table class="esc-t esc-cal"><thead><tr><th style="position:sticky;left:0;z-index:2">Motorista</th><th>Faltam</th><th>Folgas</th>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(N+3)+'" class="esc-note">Sem motoristas no filtro.</td></tr>')+'</tbody></table></div></div>';
+  var S = escSaldo(M);
+  var html = '<div class="esc-cal-top"><span>Produtivo <b>'+escPct(S.aprov)+'</b></span><span>Ocioso <b class="kr">'+(S.aprov==null?'—':Math.round((1-S.aprov)*100)+'%')+'</b></span><span>Folgas em dia <b>'+escPct(S.cump)+'</b></span><span class="esc-cal-sub">'+ESC_MESES[M.mes-1]+' de '+M.ano+' · '+lista.length+' motoristas · até '+(C.ultImp!=null?escBr(C.ultImp):'—')+'</span></div>'
+    + '<div class="esc-box esc-cal2-box"><div class="tbl-scroll" style="max-height:640px;overflow:auto"><table class="esc-cal2"><colgroup><col class="c-nm"><col class="c-k"><col class="c-k"><col class="c-k">'+Array(N+1).join('<col>')+'</colgroup><thead><tr><th class="nm">Motorista</th><th class="k" title="folgas do mês / exigidas">Folgas</th><th class="k" title="dias em viagem ÷ dias disponíveis">Produtivo</th><th class="k" title="dias disponíveis parado ÷ dias disponíveis">Ocioso</th>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(N+4)+'" class="esc-note">Nenhum motorista no filtro.</td></tr>')+'</tbody></table></div>'
+    + escLegenda()+'</div>';
   document.getElementById('esc-v-cal').innerHTML = html;
 }
 
