@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-22-FECH';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-22-SIMPLES';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -8584,21 +8584,21 @@ function histExcel(){
 #jorn-panel-escala table.esc-t tr.clic:hover td{background:#f6faf6}
 #jorn-panel-escala .esc-cal td.d,#jorn-panel-escala .esc-cal th.d{text-align:center;padding:4px 0;min-width:26px;width:26px;font-size:10.5px;font-weight:700}
 #jorn-panel-escala .esc-cal th.d.dom{color:#64748b}
-#jorn-panel-escala .c-D{background:#e2e8f0;color:#334155}
+#jorn-panel-escala .c-D{background:#dcfce7;color:#166534}
 #jorn-panel-escala .c-V{background:#bfdbfe;color:#1e3a8a}
 #jorn-panel-escala .c-VP{background:repeating-linear-gradient(45deg,#dbeafe,#dbeafe 4px,#eff6ff 4px,#eff6ff 8px);color:#1e3a8a}
 #jorn-panel-escala .c-F{background:#bbf7d0;color:#14532d}
-#jorn-panel-escala .c-FE{background:#fef08a;color:#713f12}
-#jorn-panel-escala .c-R{background:#ede9fe;color:#5b21b6}
-#jorn-panel-escala .c-T{background:#f3e8ff;color:#6b21a8}
-#jorn-panel-escala .c-FC{background:#dcfce7;color:#166534}
-#jorn-panel-escala .c-O{background:#fee2e2;color:#991b1b}
+#jorn-panel-escala .c-FE{background:#e5e7eb;color:#374151}
+#jorn-panel-escala .c-R{background:#e9d5ff;color:#5b21b6}
+#jorn-panel-escala .c-T{background:#e9d5ff;color:#5b21b6}
+#jorn-panel-escala .c-FC{background:#bbf7d0;color:#14532d}
+#jorn-panel-escala .c-O{background:#fecaca;color:#991b1b}
 #jorn-panel-escala .c--{background:#f8fafc;color:#cbd5e1}
 #jorn-panel-escala .c-FP{background:#bbf7d0;color:#14532d}
-#jorn-panel-escala .c-FA{background:#fecaca;color:#7f1d1d}
-#jorn-panel-escala .c-AT{background:#fed7aa;color:#7c2d12}
-#jorn-panel-escala .c-AF{background:#e5e7eb;color:#374151}
-#jorn-panel-escala .c-OJ{background:#ffedd5;color:#9a3412}
+#jorn-panel-escala .c-FA{background:#fde68a;color:#78350f}
+#jorn-panel-escala .c-AT{background:#fde68a;color:#78350f}
+#jorn-panel-escala .c-AF{background:#fde68a;color:#78350f}
+#jorn-panel-escala .c-OJ{background:#e5e7eb;color:#374151}
 #jorn-panel-escala .c-man{background-image:linear-gradient(135deg,rgba(15,23,42,.28) 0,rgba(15,23,42,.28) 5px,transparent 5px)}
 #jorn-panel-escala td.d.clicavel{cursor:pointer}
 #jorn-panel-escala td.d.clicavel:hover{filter:brightness(.92)}
@@ -8636,6 +8636,14 @@ function histExcel(){
 #jorn-panel-escala .esc-q-b.ok{background:var(--gd);color:#fff;border-color:var(--gd)}
 #jorn-panel-escala .esc-q-dt{font-size:11.5px;font-weight:700;color:#334155;display:flex;align-items:center;gap:5px}
 #jorn-panel-escala .esc-q-dt input{border:1px solid var(--gb);border-radius:6px;padding:3px 5px;font-size:11.5px}
+#jorn-panel-escala .esc-resumo{display:flex;gap:22px;flex-wrap:wrap;background:#fff;border:1px solid var(--gb);border-radius:10px;padding:9px 14px;margin-bottom:8px;font-size:12.5px}
+#jorn-panel-escala .esc-resumo b{font-size:16px}
+#jorn-panel-escala .esc-resumo small{color:var(--txl);font-size:10.5px}
+#jorn-panel-escala table.esc-saldo{table-layout:fixed;width:100%}
+#jorn-panel-escala table.esc-saldo td{white-space:normal;padding:6px 8px}
+#jorn-panel-escala .esc-sit-v{color:#1d4ed8;font-weight:700}
+#jorn-panel-escala .esc-sit-f{color:#15803d;font-weight:700}
+#jorn-panel-escala .esc-sit-a{color:#b45309;font-weight:700}
 #esc-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9990;display:flex;align-items:center;justify-content:center}
 #esc-modal{background:#fff;border-radius:12px;width:min(520px,94vw);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25);font-size:12px}
 #esc-modal .mh{padding:12px 16px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -8689,12 +8697,12 @@ function histExcel(){
   </div>
 
   <div class="esc-subnav" id="esc-subnav">
-    <button data-v="fech" class="active" onclick="escView('fech')">✅ Fechamento <span id="esc-fech-badge"></span></button>
-    <button data-v="ind" onclick="escView('ind')">📊 Painel</button>
-    <button data-v="cal" onclick="escView('cal')">🗓️ Calendário do mês</button>
-    <button data-v="mot" onclick="escView('mot')">🚚 Motorista e viagens</button>
-    <button data-v="conf" onclick="escView('conf')">⚠️ A conferir <span id="esc-conf-badge"></span></button>
-    <button data-v="regras" onclick="escView('regras')">⚙️ Regras e feriados</button>
+    <button data-v="fech" class="active" onclick="escView('fech')">📍 Hoje <span id="esc-fech-badge"></span></button>
+    <button data-v="cal" onclick="escView('cal')">🗓️ Calendário</button>
+    <button data-v="regras" onclick="escView('regras')">⚙️ Regras</button>
+    <button data-v="mot" style="display:none" onclick="escView('mot')">Motorista</button>
+    <button data-v="conf" style="display:none" onclick="escView('conf')">Nomes <span id="esc-conf-badge"></span></button>
+    <button data-v="ind" style="display:none" onclick="escView('ind')">Painel</button>
   </div>
 
   <div id="esc-v-fech"></div>
@@ -9311,7 +9319,61 @@ function escHojeHtml(lista){
     + card('✅ Disponíveis', g.disp, '#024f2b')
     + card('🩺 Ausentes / afastados', g.aus, '#b45309')
     + '</div>'
-    + '<div class="esc-note" style="margin-top:4px">Jornada importada até <b>'+(ESC_CACHE.ultImp!=null?escBrA(ESC_CACHE.ultImp):'—')+'</b>. Depois dessa data, quem tem viagem aberta (sem Data Chegada Base, ou com perna de retorno em aberto) continua <b>em viagem</b> até a jornada ou você confirmar a volta.</div>';
+    ;
+}
+
+/* (22/12) Saldo de folgas do mês — a lista principal da gestão de folgas */
+function escSaldo(M){
+  var C = ESC_CACHE, hoje = escHoje(), P = C.P;
+  var d1 = Math.round(Date.UTC(M.ano,M.mes,0)/864e5), d0 = Math.round(Date.UTC(M.ano,M.mes-1,1)/864e5);
+  var restam = Math.max(0, d1 - Math.max(hoje, d0-1));
+  var linhas = [], T = {dev:0,tir:0,disp:0,rod:0};
+  escFiltrados().forEach(function(m){
+    if(m.status==='DESLIGADO' || ['AFASTADO','INTERNO'].indexOf(m.status)>=0) return;
+    var R = escMes(m, M.ano, M.mes);
+    if(R.apurados && !R.semAtividade){ T.dev+=R.devidasAp; T.tir+=R.tiradas; T.disp+=R.disponiveis; T.rod+=Math.min(R.rodados,R.disponiveis); }
+    var descanso = {D:1,F:1,FC:1,FP:1};
+    var tiradas = 0, previstas = 0, hojeO = null, seq = 0, seqHoje = 0, proxLivre = null;
+    R.dias.forEach(function(o){
+      if(o.foraPeriodo) return;
+      var desc = descanso[o.cod] && !o.naoCumprida;
+      if(o.n<=hoje){ if(desc) tiradas++; var t=(o.cod==='V'||o.cod==='VP'||o.cod==='R'||o.cod==='T') && o.dow!==0; seq = t ? seq+1 : 0; if(o.n===hoje){ hojeO=o; seqHoje=seq; } }
+      else { if(desc) previstas++; if(proxLivre==null && !o.viagem && o.dow!==0 && !o.fer && !descanso[o.cod] && !o.ajuste) proxLivre = o.n; }
+    });
+    var faltam = Math.max(0, R.exigidas - tiradas - previstas);
+    var sit = '—', sitCls = '';
+    if(hojeO){
+      if(hojeO.cod==='V'||hojeO.cod==='VP'||(hojeO.cod==='D'&&hojeO.viagem)){ sit = 'Em viagem'+(hojeO.viagem?' · volta '+(hojeO.viagem.aguardandoConf?'a confirmar':escBr(hojeO.viagem.fim)):''); sitCls='esc-sit-v'; }
+      else if(descanso[hojeO.cod]){ sit = 'De folga'; sitCls='esc-sit-f'; }
+      else if(hojeO.cod==='FA'||hojeO.cod==='AT'||hojeO.cod==='AF'){ sit = (ESC_AJ[hojeO.cod]||{}).nome||'Ausente'; sitCls='esc-sit-a'; }
+      else sit = 'Disponível';
+    }
+    var nivel = faltam===0 ? 0 : (faltam <= 2 && faltam < restam ? 1 : 2);
+    if(seqHoje >= 6) nivel = 2;
+    linhas.push({m:m, R:R, tiradas:tiradas, previstas:previstas, faltam:faltam, sit:sit, sitCls:sitCls, nivel:nivel, seq:seqHoje, prox:proxLivre});
+  });
+  linhas.sort(function(a,b){ return b.nivel-a.nivel || b.faltam-a.faltam || a.m.nome.localeCompare(b.m.nome); });
+  return {linhas:linhas, restam:restam, cump:T.dev?T.tir/T.dev:null, aprov:T.disp?T.rod/T.disp:null};
+}
+function escSaldoHtml(M){
+  var S = escSaldo(M), P = ESC_CACHE.P;
+  var cor = ['#15803d','#b45309','#b3392c'];
+  var atr = S.linhas.filter(function(l){ return l.nivel>0; }).length;
+  var html = '<div class="esc-sec" style="margin-top:18px">🗓️ Saldo de folgas — '+ESC_MESES[M.mes-1]+' <span class="esc-note" style="font-weight:400">'+(M.mes===2?8:9)+' por mês · faltam '+S.restam+' dia(s) para acabar o mês</span></div>';
+  html += '<div class="esc-resumo"><span>Folgas em dia: <b class="'+escCls(S.cump,P.metaCumprimento)+'">'+escPct(S.cump)+'</b> <small>(meta '+P.metaCumprimento+'%)</small></span><span>Dias produtivos: <b class="'+escCls(S.aprov,P.metaAproveitamento)+'">'+escPct(S.aprov)+'</b> <small>(meta '+P.metaAproveitamento+'%)</small></span><span>Precisam de folga: <b class="'+(atr?'esc-bad':'esc-ok')+'">'+atr+'</b></span></div>';
+  var rows = S.linhas.map(function(l){
+    var m = l.m, nm = escH(m.nome).replace(/'/g,"\\'");
+    var obs = l.seq>=6 ? '<div class="esc-note esc-bad" style="font-weight:700">'+l.seq+' dias seguidos sem folga</div>' : '';
+    return '<tr><td><span style="color:'+cor[l.nivel]+';font-size:14px">●</span> <b class="clic" style="cursor:pointer" onclick="escAbrirMot(\''+nm+'\')">'+escH(m.nome)+'</b><div class="esc-note">'+escH(m.unid)+' · '+escH(m.cat)+'</div></td>'
+      +'<td class="'+l.sitCls+'">'+escH(l.sit)+obs+'</td>'
+      +'<td class="n">'+l.tiradas+'</td><td class="n">'+l.previstas+'</td>'
+      +'<td class="n" style="font-weight:800;font-size:14px;color:'+cor[l.nivel]+'">'+l.faltam+'</td>'
+      +'<td style="text-align:right">'+(l.faltam>0 && l.prox!=null ? '<button class="esc-q-b ok" onclick="escAbrirDia(\''+nm+'\','+l.prox+')">Programar folga</button>' : '')+'</td></tr>';
+  }).join('');
+  html += '<div class="esc-box"><table class="esc-t esc-saldo"><colgroup><col style="width:30%"><col style="width:26%"><col style="width:10%"><col style="width:11%"><col style="width:9%"><col style="width:14%"></colgroup><thead><tr><th>Motorista</th><th>Hoje</th><th style="text-align:right">Tiradas</th><th style="text-align:right">Previstas*</th><th style="text-align:right">Faltam</th><th></th></tr></thead><tbody>'
+    + (rows || '<tr><td colspan="6" class="esc-note">Nenhum motorista no filtro.</td></tr>')
+    + '</tbody></table><div class="esc-pad esc-note">* Previstas = domingos que ainda vêm no mês + folgas da volta + folgas programadas. ● verde: fecha o mês · amarelo: faltam até 2 · vermelho: faltam mais de 2 ou está 6+ dias sem folga. "Programar folga" abre o próximo dia livre — dá para trocar a data na janela.</div></div>';
+  return html;
 }
 
 function escRenderFech(M){
@@ -9323,7 +9385,7 @@ function escRenderFech(M){
   if(U==null) html += '<div class="esc-aviso" style="font-size:12.5px">⚠️ <b>Nenhuma jornada importada.</b> Importe a jornada em Gestão de Jornada › Importar — é ela que confirma saída e chegada das viagens.</div>';
   else if(atras > 0) html += '<div class="esc-aviso" style="font-size:12.5px">⚠️ <b>Jornada desatualizada:</b> importada até <b>'+escBrA(U)+'</b>. Faltam <b>'+atras+' dia(s)</b> ('+escBr(U+1)+' a '+escBr(hoje-1)+'). Enquanto não importar, a escala segue o que está lançado no Frete e não consegue apontar divergências nesses dias.</div>';
   html += '<div class="esc-sec" style="margin-top:4px">📍 Hoje, '+escBrA(hoje)+'</div>' + escHojeHtml(escFiltrados());
-  html += '<div class="esc-sec" style="margin-top:16px">✍️ Responda para fechar '+ESC_MESES[M.mes-1]+' <span class="n'+(P.total?'':' zero')+'">'+P.total+'</span></div>';
+  html += '<div class="esc-sec" style="margin-top:16px">✍️ Responder <span class="n'+(P.total?'':' zero')+'">'+P.total+'</span></div>';
   if(!P.total){
     html += '<div class="esc-box esc-pad esc-ok" style="font-weight:800;font-size:13px">✅ Tudo respondido. A escala de '+ESC_MESES[M.mes-1]+' está fechada no filtro atual.</div>';
   } else {
@@ -9354,7 +9416,9 @@ function escRenderFech(M){
     });
     html += '</div>';
   }
-  html += '<div class="esc-box esc-pad esc-note" style="margin-top:10px">💡 Precisa lançar outra coisa (folga programada, férias, atestado)? Clique no dia no <b>🗓️ Calendário do mês</b>.</div>';
+  html += escSaldoHtml(M);
+  var nConf = 0; try{ var cf=ESC_CACHE.conferir; nConf = Object.keys(cf.viagens||{}).length + Object.keys(cf.jornada||{}).length; }catch(e){}
+  html += '<div class="esc-box esc-pad esc-note" style="margin-top:10px">💡 Férias, atestado ou folga em outro dia? Clique no dia no <b>🗓️ Calendário</b>.'+(nConf?' · <a href="javascript:void(0)" onclick="escView(\'conf\')" style="color:#b45309;font-weight:700">🔗 '+nConf+' nome(s) da jornada ou do Frete sem vínculo com o cadastro — ver</a>':'')+'</div>';
 
   // últimos lançamentos manuais
   var st = C.st, ult = [];
@@ -9527,9 +9591,9 @@ function escAbrirMot(nome){ ESC_MOT_SEL = nome; escView('mot'); }
 
 /* ── CALENDÁRIO DO MÊS (todos os motoristas) ── */
 function escLegenda(){
-  return '<div class="esc-leg"><span><i class="c-D"></i>D domingo (descanso semanal)</span><span><i class="c-V"></i>V viagem</span><span><i class="c-VP"></i>V viagem prevista (em andamento, após a última jornada importada)</span>'
-   + '<span><i class="c-F"></i>F folga da volta</span><span><i class="c-FC"></i>FC folga complementar (dia parado que completa as folgas do mês)</span><span><i class="c-FE"></i>FE feriado (não conta como folga)</span>'
-   + '<span><i class="c-T"></i>T trabalho local pela jornada (unidades que não lançam viagem: '+escH(ESC_CACHE?ESC_CACHE.P.unidadesSemLancamento:'')+')</span><span><i class="c-R"></i>R rodou sem viagem lançada para ele (conferir lançamento)</span><span><i class="c-O"></i>O ocioso (parado além das folgas do mês)</span><span><i class="c-FA"></i>FA falta</span><span><i class="c-AT"></i>AT atestado</span><span><i class="c-AF"></i>AF férias/afastado</span><span><i class="c-OJ"></i>PJ parado justificado</span><span><i class="c-F c-man"></i>marca no canto = lançado à mão</span><span><i style="border:1px solid #e5e7eb"></i>vazio = ainda não apurado</span><span><i style="box-shadow:inset 0 0 0 2px #dc2626"></i>folga não cumprida</span></div>';
+  return '<div class="esc-leg"><span><i class="c-V"></i>Viagem</span><span><i class="c-T"></i>Trabalho fora de viagem</span><span><i class="c-F"></i>Folga (domingo, folga da volta, folga)</span>'
+    + '<span><i class="c-AT"></i>Ausência (falta, atestado, férias)</span><span><i class="c-O"></i>Parado sem motivo</span><span><i class="c-FE"></i>Feriado</span>'
+    + '<span><i class="c-F c-X"></i>trabalhou na folga</span><span style="color:var(--txl)">a letra no quadrinho é o detalhe — passe o mouse · clique no dia para lançar</span></div>';
 }
 function escRenderCal(M){
   var C = ESC_CACHE, P = C.P, lista = escFiltrados(), hoje = escHoje();
