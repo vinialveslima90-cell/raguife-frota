@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1105';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1110';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -32013,10 +32013,10 @@ function abastImportarGestao(rows, hIdx, file, input){
 // Sem o 2º parâmetro (aplicar) nada é gravado: devolve só a prévia.
 var ABAST_AUTO_SRC = 'Automático ';
 // (23/12) Abastecem na bomba, mas não são custo da frota (regra do Vinicius): FSK8E26 foi vendido e
-// ficou com o haras do grupo; GDY0C89 e OGR4J15 são terceiros. Vale de set/2026 em diante, mesmo que
+// ficou com o haras do grupo (fora desde 01/08/2026); GDY0C89 e OGR4J15 são terceiros. Vale mesmo que
 // a Veloe informe centro de custo AQUA/PET ou que a placa volte a ter cadastro.
-var ABAST_NAO_CONTABILIZAR = { 'FSK8E26':'TERCEIRO', 'GDY0C89':'TERCEIRO', 'OGR4J15':'TERCEIRO' };
-function abastOpFixa(placa, dt){ return String(dt||'').slice(0,10)>=ABAST_SUBST_DESDE ? (ABAST_NAO_CONTABILIZAR[String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||'') : ''; }
+var ABAST_NAO_CONTABILIZAR = { 'FSK8E26':'2026-08-01', 'GDY0C89':'2026-09-01', 'OGR4J15':'2026-09-01' };
+function abastOpFixa(placa, dt){ var d=ABAST_NAO_CONTABILIZAR[String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]; return (d && String(dt||'').slice(0,10)>=d) ? 'TERCEIRO' : ''; }
 // Placa antiga → Mercosul (5º caractere: 0=A … 9=J), só quando a convertida está no cadastro.
 function abastPlacaOficial(placa){
   var p=String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
