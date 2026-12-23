@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1100';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1105';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -32066,7 +32066,7 @@ function abastAutoCarregar(txt, aplicar){
     if(!posto) throw new Error('Posto não encontrado: '+l);
     var opF=abastGetOpFrota(placa)||'', op=abastOpFixa(placa,iso)||opF||(cta?'':OPS[c[7]])||'SEM_CENTRO'; // cadastro da frota manda, como em abastReSincronizar
     var categ=abastCategoria(placa), kml=(diesel && km>0 && qtd>0)?km/qtd:null, al=kml?abastTipoAlerta(kml,qtd,categ):null;
-    if(!categ) foraCad[placa]=1; if(placa!==orig) trocadas[orig+'→'+placa]=1;
+    if(!categ && !abastOpFixa(placa,iso) && placa!=='TRA0002' && placa!=='TER0001') foraCad[placa]=1; if(placa!==orig) trocadas[orig+'→'+placa]=1;
     var r={ placa:placa, dt:iso, dtFull:dt.toISOString(), mes:mm, ano:ano, posto:posto.nome, tipo:interno?'Interno':'Externo',
       mercadoria:diesel?(c[0]==='F'?'Diesel Aditivado':'Diesel S10'):'Arla 32', qtd:qtd, vUnit:qtd>0?Math.round(vTot/qtd*1000)/1000:0, vTot:vTot,
       kml:kml, kmlLido:null, kmlBruto:kml, kmlFonte:kml?'bruto':(cta?'relatorio':'veloe'), kmlOutlier:kml?abastIsOutlier(kml,categ):false, kmPercorrido:km,
