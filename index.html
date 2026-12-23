@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-22T1615';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1000';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -31921,7 +31921,7 @@ function abastImportarGestao(rows, hIdx, file, input){
   rows.slice(hIdx+1).forEach(function(r){
     if(!r) return;
     var placaOrig = pS(r[iPlaca]).toUpperCase().replace(/[^A-Z0-9]/g,''); if(!placaOrig) return;
-    var placa = ABAST_PLACA_CORRIGIR[placaOrig] || placaOrig;
+    var placa = abastPlacaOficial(placaOrig);
     var comb = pS(r[iComb]).toUpperCase();
     var isDiesel = comb.indexOf('S10')>=0 || comb.indexOf('S500')>=0 || comb.indexOf('DIESEL')>=0, isArla = comb.indexOf('ARLA')>=0;
     if(!isDiesel && !isArla){ ignLeves++; return; }
@@ -32005,6 +32005,103 @@ function abastImportarGestao(rows, hIdx, file, input){
   toast(entram.length+' abastecimentos importados ✅','success');
   try{ if(typeof abastRenderImport==='function') abastRenderImport(); }catch(e){}
   try{ if(typeof abastRenderDash==='function') abastRenderDash(); }catch(e){}
+}
+
+// ══ (23/12) CARGA AUTOMÁTICA DIÁRIA — CTA Smart (diesel interno) + Veloe (externos e Arla) ══
+// Usada pela rotina das 7h30. Recebe o texto gerado por ferramentas/abast_diario.py, confere o
+// código de verificação e substitui SOMENTE o período informado, sem janelas de confirmação.
+// Sem o 2º parâmetro (aplicar) nada é gravado: devolve só a prévia.
+var ABAST_AUTO_SRC = 'Automático ';
+// Placa antiga → Mercosul (5º caractere: 0=A … 9=J), só quando a convertida está no cadastro.
+function abastPlacaOficial(placa){
+  var p=String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!DB_FROTA || !DB_FROTA.length){ try{ frotaLoad(); }catch(e){} }
+  var tem=function(x){ return (DB_FROTA||[]).some(function(f){ return String(f.id||'').toUpperCase().replace(/[^A-Z0-9]/g,'')===x || String(f.cavalo||'').toUpperCase().replace(/[^A-Z0-9]/g,'')===x; }); };
+  if(ABAST_PLACA_CORRIGIR[p]) return ABAST_PLACA_CORRIGIR[p];
+  if(!/^[A-Z]{3}\d{4}$/.test(p) || tem(p)) return p;
+  var c=p.slice(0,4)+'ABCDEFGHIJ'.charAt(+p.charAt(4))+p.slice(5);
+  return tem(c) ? c : p;
+}
+function abastAutoHash(t){ var h=0x811c9dc5; for(var i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; } return ('0000000'+h.toString(16)).slice(-8); }
+function abastAutoTotais(lista){
+  var o={}; lista.forEach(function(r){
+    var painel=(r.op==='AQUA'||r.op==='PET');
+    var k=(/diesel/i.test(r.mercadoria)?'diesel':'arla')+(r.tipo==='Interno'?'Interno':'Externo')+(r._discrepante?'_conferir':(painel?'':'_foraPainel'));
+    var x=o[k]=o[k]||{n:0,litros:0,valor:0}; x.n++; x.litros+=r.qtd||0; x.valor+=r.vTot||0;
+  });
+  Object.keys(o).forEach(function(k){ var x=o[k]; x.litros=Math.round(x.litros*100)/100; x.valor=Math.round(x.valor*100)/100; x.rl=x.litros?Math.round(x.valor/x.litros*1000)/1000:0; });
+  return o;
+}
+function abastAutoMes(ano, mes){
+  abastLoadDb();
+  var l=DB_ABAST.concat(DB_ABAST_DISCREP).filter(function(r){ return r.ano===ano && r.mes===mes; });
+  var d=abastFilter({mes:mes,ano:ano}).filter(function(r){ return r.mercadoria && r.mercadoria.indexOf('Diesel')>=0; });
+  var k=abastKmlAcum(d, undefined, mes, ano);
+  return {totais:abastAutoTotais(l), kmL:k?Math.round(k*100)/100:null, ultimoDia:l.map(function(r){return r.dt;}).sort().pop()||null};
+}
+function abastAutoCarregar(txt, aplicar){
+  var ls=String(txt||'').replace(/\r/g,'').trim().split('\n'), h=(ls.shift()||'').split(';'), corpo=ls.join('\n');
+  if(h[0]!=='H' || !/^\d{4}-\d{2}-\d{2}$/.test(h[1]) || !/^\d{4}-\d{2}-\d{2}$/.test(h[2]) || h[1]>h[2]) throw new Error('Cabeçalho inválido');
+  if(abastAutoHash(corpo)!==h[4]) throw new Error('Código de verificação não confere — os dados chegaram diferentes do original. Nada foi gravado.');
+  var ini=h[1], fim=h[2], anoI=+ini.slice(0,4), anoF=+fim.slice(0,4), mesI=+ini.slice(5,7);
+  if(ini<ABAST_SUBST_DESDE) throw new Error('Período anterior a '+ABAST_SUBST_DESDE+' não é aceito');
+  abastLoadDb();
+  var OPS={A:'AQUA',P:'PET',B:'BOM_DESPACHO',H:'HORSE',M:'MANUTENCAO',T:'TERCEIRO',R:'RAGUIFE_FILIAL',S:'SEM_CENTRO'};
+  var postos=[], recs=[], vistos={}, trocadas={}, foraCad={}, nL=0;
+  ls.forEach(function(l){
+    var c=l.split(';'); if(c[0]==='P'){ var q=c[1].split('|'); postos.push({nome:q[0],cidade:q[1]||'',uf:q[2]||''}); return; }
+    nL++;
+    var cta=c[0]==='I', orig=c[1], placa=abastPlacaOficial(orig), mm=+c[2].slice(0,2), ano=(anoI!==anoF && mm<mesI)?anoF:anoI;
+    var dt=new Date(ano, mm-1, +c[2].slice(2,4), +c[2].slice(4,6), +c[2].slice(6,8));
+    var iso=ano+'-'+c[2].slice(0,2)+'-'+c[2].slice(2,4);
+    if(isNaN(dt) || iso<ini || iso>fim) throw new Error('Data fora do período: '+l);
+    var qtd=+c[3], vTot=+c[4], km=+c[5]||0; if(!(qtd>=0) || !(vTot>=0)) throw new Error('Número inválido: '+l);
+    if(!(km>0 && km<=ABAST_KM_MAX)) km=0;
+    var diesel=(c[0]==='I'||c[0]==='E'||c[0]==='F'), interno=(cta||c[0]==='N'), posto=cta?{nome:'RAGUIFE - bomba interna (CTA)',cidade:'',uf:''}:postos[+c[6]];
+    if(!posto) throw new Error('Posto não encontrado: '+l);
+    var opF=abastGetOpFrota(placa)||'', op=cta?(opF||'SEM_CENTRO'):(OPS[c[7]]||opF||'SEM_CENTRO'); if(op==='SEM_CENTRO' && opF) op=opF;
+    var categ=abastCategoria(placa), kml=(diesel && km>0 && qtd>0)?km/qtd:null, al=kml?abastTipoAlerta(kml,qtd,categ):null;
+    if(!categ) foraCad[placa]=1; if(placa!==orig) trocadas[orig+'→'+placa]=1;
+    var r={ placa:placa, dt:iso, dtFull:dt.toISOString(), mes:mm, ano:ano, posto:posto.nome, tipo:interno?'Interno':'Externo',
+      mercadoria:diesel?(c[0]==='F'?'Diesel Aditivado':'Diesel S10'):'Arla 32', qtd:qtd, vUnit:qtd>0?Math.round(vTot/qtd*1000)/1000:0, vTot:vTot,
+      kml:kml, kmlLido:null, kmlBruto:kml, kmlFonte:kml?'bruto':(cta?'relatorio':'veloe'), kmlOutlier:kml?abastIsOutlier(kml,categ):false, kmPercorrido:km,
+      alerta:al?al.tipo:null, alertaMsg:al?al.msg:null, alertaCor:al?al.cor:null, criticidade:al?(kml>100?'CRITICO':kml>15&&qtd<20?'ALTO':kml>15?'MEDIO':'BAIXO'):null,
+      centro:'', op:op, categoria:categ, uf:posto.uf, cidade:posto.cidade, motorista:'', _src:ABAST_AUTO_SRC+(cta?'CTA ':'Veloe ')+iso.slice(0,7) };
+    if(cta){ r._fonte='gestao'; r.odometro=+c[6]||null; }
+    if(placa!==orig) r.placaOriginal=orig;
+    if(c[8]) r.qtdOriginal=+c[8];
+    var k=abastKey(r), nv=(vistos[k]=(vistos[k]||0)+1); if(nv>1) r.posto+=' ('+nv+'º lançamento)';
+    var m=abastMotivoDiscrepancia(r); if(m) r._discrepante=m;
+    recs.push(r);
+  });
+  if(nL!==+h[3]) throw new Error('Quantidade de lançamentos não confere');
+  var temCta=recs.some(function(r){return r._fonte==='gestao';}), temVeloe=recs.some(function(r){return r._fonte!=='gestao';});
+  // Fonte sem nenhum lançamento no período não substitui nada (evita apagar por relatório vazio).
+  var alvo=function(x){ var d=String(x.dt||'').slice(0,10); if(d<ini||d>fim) return false;
+    var di=x.tipo==='Interno' && /diesel/i.test(x.mercadoria||''); return di?temCta:temVeloe; };
+  var antigos=DB_ABAST.concat(DB_ABAST_DISCREP).filter(alvo);
+  var res={periodo:[ini,fim], lancamentos:recs.length, totais:abastAutoTotais(recs), substitui:antigos.length, placasConvertidas:Object.keys(trocadas), placasForaCadastro:Object.keys(foraCad), semCTA:!temCta, semVeloe:!temVeloe, gravado:false};
+  if(aplicar!==true) return res;
+  if(!recs.length) throw new Error('Carga vazia — nada gravado');
+  try{ if(window.FB_SYNC && FB_SYNC._salvarHistorico) FB_SYNC._salvarHistorico('raguife_abast_v2', localStorage.getItem('raguife_abast_v2')); }catch(e){}
+  var ts=new Date().toISOString();
+  var tirar=function(x){ if(!alvo(x)) return true;
+    if(String(x._src||'').indexOf(ABAST_AUTO_SRC)!==0){ x._substituido={por:'Carga automática', em:ts}; DB_ABAST_OCULTOS.push(x); }
+    return false; };
+  DB_ABAST=DB_ABAST.filter(tirar); DB_ABAST_DISCREP=DB_ABAST_DISCREP.filter(tirar);
+  recs.forEach(function(r){ (r._discrepante?DB_ABAST_DISCREP:DB_ABAST).push(r); });
+  var srcs={}; recs.forEach(function(r){ srcs[r._src]=1; });
+  Object.keys(srcs).forEach(function(a){
+    var n=DB_ABAST.concat(DB_ABAST_DISCREP).filter(function(r){return r._src===a;}).length;
+    DB_ABAST_LOG=DB_ABAST_LOG.filter(function(l){ return l.arquivo!==a; });
+    DB_ABAST_LOG.push({id:Date.now()+'_auto_'+Object.keys(srcs).indexOf(a), dt:new Date().toLocaleString('pt-BR'), arquivo:a, novos:n, duplic:0, substituidos:antigos.length});
+  });
+  abastSave();
+  try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Carga automática de abastecimentos', ini+' a '+fim+': '+recs.length+' lançamentos'); }catch(e){}
+  try{ abastPopFiltros(); abastAtualizaAviso(); }catch(e){}
+  try{ abastRenderDash(); }catch(e){}
+  res.gravado=true; res.mes=abastAutoMes(+fim.slice(0,4), +fim.slice(5,7));
+  return res;
 }
 
 function abastImportar(input){
@@ -32166,7 +32263,8 @@ function abastImportar(input){
       // set/2026, diesel interno. O diesel interno de set/2026 em diante é do
       // relatório oficial e NÃO é tocado. Com override de mês/ano, não substitui.
       var _vSub = {ocultados:0, descartados:0};
-      if(iTipoTrans>=0 && !mesOverride){
+      // (23/12) O modelo de 61 colunas não tem "Tipo de transação", mas tem "Perfil de uso": também substitui.
+      if((iTipoTrans>=0 || iPerfil>=0) && !mesOverride){
         var _vd = rows.slice(hIdx+1).map(function(r){ return r ? abastDataISO(r[iDt]) : ''; }).filter(Boolean).sort();
         var vIni='', vFim='';
         if(_vd.length){
@@ -32197,7 +32295,7 @@ function abastImportar(input){
       var novos=0,duplic=0,ignorados=0,internoOficial=0,discrepantes=0;
 
       rows.slice(hIdx+1).forEach(function(r){
-        var placa=String(r[iPlaca]||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+        var placa=abastPlacaOficial(r[iPlaca]);
         if(!placa) return;
         var dtRaw=r[iDt];
         var dtObj=null;
@@ -32510,10 +32608,11 @@ function abastRenderDash(){
     });
   }
   var legEl=document.getElementById('abast-intext-leg');
-  if(legEl) legEl.innerHTML=[{l:'Interno',c:'#024f2b',v:lInt,p:pctInt,cl:custoInt},{l:'Externo',c:'#739630',v:lExt,p:100-pctInt,cl:custoExt}].map(function(x){
+  if(legEl) legEl.innerHTML=[{l:'Interno',c:'#024f2b',v:lInt,p:pctInt,cl:custoInt,rs:vInt},{l:'Externo',c:'#739630',v:lExt,p:100-pctInt,cl:custoExt,rs:vExt}].map(function(x){
     return '<div style="display:flex;flex-direction:column;gap:1px"><div style="display:flex;align-items:center;gap:5px"><div style="width:9px;height:9px;border-radius:2px;background:'+x.c+'"></div><span><b>'+x.l+'</b></span></div>'
       +'<div style="font-size:10px;color:var(--txl);padding-left:14px">'+x.v.toLocaleString('pt-BR',{maximumFractionDigits:0})+'L ('+x.p.toFixed(1)+'%)</div>'
       +'<div style="font-size:10px;color:'+x.c+';font-weight:700;padding-left:14px">R$ '+x.cl.toFixed(3)+'/L</div>'
+      +'<div style="font-size:10px;color:var(--txl);padding-left:14px;white-space:nowrap">Total R$ '+x.rs.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'</div>'
       +'</div>';
   }).join('');
 
