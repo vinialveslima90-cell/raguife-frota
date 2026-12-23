@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1030';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1100';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -32012,6 +32012,11 @@ function abastImportarGestao(rows, hIdx, file, input){
 // código de verificação e substitui SOMENTE o período informado, sem janelas de confirmação.
 // Sem o 2º parâmetro (aplicar) nada é gravado: devolve só a prévia.
 var ABAST_AUTO_SRC = 'Automático ';
+// (23/12) Abastecem na bomba, mas não são custo da frota (regra do Vinicius): FSK8E26 foi vendido e
+// ficou com o haras do grupo; GDY0C89 e OGR4J15 são terceiros. Vale de set/2026 em diante, mesmo que
+// a Veloe informe centro de custo AQUA/PET ou que a placa volte a ter cadastro.
+var ABAST_NAO_CONTABILIZAR = { 'FSK8E26':'TERCEIRO', 'GDY0C89':'TERCEIRO', 'OGR4J15':'TERCEIRO' };
+function abastOpFixa(placa, dt){ return String(dt||'').slice(0,10)>=ABAST_SUBST_DESDE ? (ABAST_NAO_CONTABILIZAR[String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||'') : ''; }
 // Placa antiga → Mercosul (5º caractere: 0=A … 9=J), só quando a convertida está no cadastro.
 function abastPlacaOficial(placa){
   var p=String(placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -32059,7 +32064,7 @@ function abastAutoCarregar(txt, aplicar){
     if(!(km>0 && km<=ABAST_KM_MAX)) km=0;
     var diesel=(c[0]==='I'||c[0]==='E'||c[0]==='F'), interno=(cta||c[0]==='N'), posto=cta?{nome:'RAGUIFE - bomba interna (CTA)',cidade:'',uf:''}:postos[+c[6]];
     if(!posto) throw new Error('Posto não encontrado: '+l);
-    var opF=abastGetOpFrota(placa)||'', op=opF||(cta?'':OPS[c[7]])||'SEM_CENTRO'; // cadastro da frota manda, como em abastReSincronizar
+    var opF=abastGetOpFrota(placa)||'', op=abastOpFixa(placa,iso)||opF||(cta?'':OPS[c[7]])||'SEM_CENTRO'; // cadastro da frota manda, como em abastReSincronizar
     var categ=abastCategoria(placa), kml=(diesel && km>0 && qtd>0)?km/qtd:null, al=kml?abastTipoAlerta(kml,qtd,categ):null;
     if(!categ) foraCad[placa]=1; if(placa!==orig) trocadas[orig+'→'+placa]=1;
     var r={ placa:placa, dt:iso, dtFull:dt.toISOString(), mes:mm, ano:ano, posto:posto.nome, tipo:interno?'Interno':'Externo',
@@ -33377,7 +33382,7 @@ function abastReSincronizar(){
   var n=0, nOp=0;
   DB_ABAST.forEach(function(r){
     var cat = abastCategoria(r.placa);
-    var op  = abastGetOpFrota(r.placa) || abastExtractOp(r.centro);
+    var op  = abastOpFixa(r.placa, r.dt) || abastGetOpFrota(r.placa) || abastExtractOp(r.centro);
     if(cat && r.categoria !== cat){ r.categoria = cat; n++; }
     if(op  && r.op        !== op) { r.op = op; nOp++; }
   });
