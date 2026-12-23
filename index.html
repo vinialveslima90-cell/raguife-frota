@@ -92,9 +92,7 @@ if(location.protocol!=='file:'){
     // viagens planejadas e vínculos de nomes (viagem/jornada → Quadro de Motoristas).
     'raguife_escala_v1',
     // (14/12) KM diário do rastreador (BDV vFleets) e controle de trocas por km.
-    'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1',
-    // (23/12) Controladoria › Manutenção de Frota (realizado x orçado por mês)
-    'raguife_controladoria_v1'
+    'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1'
   ];
   // Propositalmente NÃO sincronizadas (são específicas de cada computador/sessão,
   // não dado compartilhado da empresa): raguife_session (login atual),
@@ -211,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1630';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1645';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -1919,7 +1917,6 @@ if(location.protocol!=='file:'){
       'raguife_mnt_placas_v1':     [{panel:'manut-dash', fn:'manutRender'}]
     },
     _notifyUpdate:function(key){
-      if(key==='raguife_controladoria_v1' && typeof ctrlOnSync==='function'){ try{ ctrlOnSync(); }catch(e){} }
       // (14/12) Lançamentos/Programação por KM da Manutenção: redesenha só o que estiver aberto
       if((key.indexOf('raguife_mnt_ofc_')===0 || key==='raguife_abast_v2' || key==='raguife_frota_cad_v1' || key==='raguife_km_diario_v1') && typeof mofOnSync==='function'){ try{ mofOnSync(); }catch(e){} }
       // Atualização silenciosa e segura: se o dado que chegou da nuvem alimenta um
@@ -3360,7 +3357,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
         </div>
       </div>
       <!-- CONTROLADORIA -->
-      <div class="sb-group" id="sbg-controladoria">
+      <div class="sb-group" id="sbg-controladoria" style="display:none">
         <div class="sb-item sb-parent" id="sbi-controladoria" onclick="sbToggleGroup('controladoria')">
           <div class="sb-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 17h14M5.5 17v-5M10 17V8M14.5 17V4"/></svg></div>
           <span class="sb-lbl">Controladoria</span>
@@ -15761,6 +15758,7 @@ function selectModule(mainTab, module){
   // (16/12) Gestão de Rotina foi retirada do menu: qualquer atalho antigo para ela
   // (botões internos, último módulo aberto etc.) cai no Dashboard.
   if(mainTab==='gestao-rotina'){ mainTab='dashboard'; module='frete-frota'; }
+  if(mainTab==='controladoria' && !ctrlPode()){ mainTab='dashboard'; module='frete-frota'; }
   _currentMainTab = mainTab;
   // Destruir gráficos ao trocar de aba principal
   Object.keys(CHS).forEach(function(id){ try{ CHS[id].destroy(); }catch(e){} delete CHS[id]; });
@@ -15823,7 +15821,7 @@ function selectModule(mainTab, module){
   } else if(mainTab==='financeiro'){
     setTimeout(function(){ if(typeof finTab==='function') finTab(module.replace('fin-','')); }, 30);
   } else if(mainTab==='controladoria'){
-    setTimeout(ctrlRender, 30);
+    setTimeout(ctrlAbrir, 30);
   } else if(mainTab==='remuneracao'){
     setTimeout(function(){
       var sub = module.replace('rv-','') || 'dash';
@@ -42072,13 +42070,13 @@ function perfImportRenderLog(){
 var AUTH_PROFILES = {
   'admin': {
     label: 'Acesso Total',
-    sidebar:  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao','controladoria'],
+    sidebar:  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao'],
     sbch:     ['frete-frota','frete-terceiros','diarias','grd-dash','pess-dash','frota-dash','exec-dash',
                'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
                'grd-painel','grd-entrada','pa-dashboard',
                'mnt-dash','mnt-lanc','mnt-prog','mnt-km','mnt-trocas','mnt-import',
                'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import',
-               'pess-dashboard','mnt-leve','caixa-logistica','ctrl-frota'],
+               'pess-dashboard','mnt-leve','caixa-logistica'],
     defaultTab: ['dashboard','frete-frota']
   },
   'transportes': {
@@ -42179,7 +42177,7 @@ function authApplyProfile(profileKey){
   if(!prof){ console.warn('Perfil não encontrado:', profileKey); return; }
 
   // Mostrar/ocultar itens do sidebar principal
-  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao','controladoria'].forEach(function(id){
+  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao'].forEach(function(id){
     var el = document.getElementById('sbi-'+id);
     if(el) el.parentElement.style.display = prof.sidebar.indexOf(id) >= 0 ? '' : 'none';
   });
@@ -42189,11 +42187,15 @@ function authApplyProfile(profileKey){
     'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
     'grd-painel','grd-entrada','pa-dashboard','mnt-dash','mnt-placas','mnt-forns','mnt-trocas','mnt-import','mnt-lanc','mnt-prog','mnt-km',
     'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import','pess-dashboard',
-    'mnt-marcas','mnt-leve','caixa-logistica','ctrl-frota'];
+    'mnt-marcas','mnt-leve','caixa-logistica'];
   allSbch.forEach(function(id){
     var el = document.getElementById('sbch-'+id);
     if(el) el.style.display = prof.sbch.indexOf(id) >= 0 ? '' : 'none';
   });
+
+  // (23/12) Controladoria: só o usuário autorizado (ver ctrlPode), independente do perfil
+  var ctrlGrupo = document.getElementById('sbg-controladoria');
+  if(ctrlGrupo) ctrlGrupo.style.display = (typeof ctrlPode==='function' && ctrlPode()) ? '' : 'none';
 
   // Navegar para o primeiro módulo permitido
   if(prof.defaultTab && prof.defaultTab.length === 2){
@@ -43988,7 +43990,9 @@ function mofOnSync(){
 // ════════════════════════════════════════════════════════════════
 // (23/12) CONTROLADORIA › MANUTENÇÃO DE FROTA
 // Realizado e orçado por mês (contas 32020010001, 32020010002 e 32020010004, centro 001 Transporte)
-// vindos do Painel Orçamentário. Os valores ficam só na nuvem (raguife_controladoria_v1), nunca no código.
+// vindos do Painel Orçamentário. Os valores ficam só na nuvem (sync/raguife_controladoria_v1), nunca no código.
+// Acesso só do CTRL_USUARIO. De propósito FORA da sincronização geral: os dados são lidos direto da nuvem quando
+// ele abre a tela e ficam só na memória — não vão para o navegador (localStorage) dos demais usuários.
 // Formato: { "2026": { ate:'AAAA-MM-DD', em:'ISO', pecas:{real:[12],orc:[12]}, manut:{…}, pneus:{…} } }
 // ════════════════════════════════════════════════════════════════
 var CTRL_KEY = 'raguife_controladoria_v1';
@@ -44000,7 +44004,21 @@ var CTRL_ITENS = [
 var CTRL_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var _ctrl = {ano:null, mes:null, sel:['pecas','manut','pneus']};
 
-function ctrlLer(){ try{ return JSON.parse(localStorage.getItem(CTRL_KEY)||'{}')||{}; }catch(e){ return {}; } }
+var CTRL_USUARIO = 'vinicius.a@grupoambaramaral.com.br';
+var _ctrlDb = {}, _ctrlEstado = 'carregando', _ctrlRaw = null;
+function ctrlPode(){ try{ var s=authGetSession(); return !!(s && String(s.email||'').toLowerCase()===CTRL_USUARIO); }catch(e){ return false; } }
+function ctrlRef(){ return firebase.database().ref('sync/'+CTRL_KEY); }
+function ctrlBuscar(){
+  if(!ctrlPode()) return Promise.reject(new Error('Acesso restrito'));
+  return ctrlRef().once('value').then(function(snap){
+    var v=snap.val(); _ctrlRaw=v&&v.data||null; _ctrlDb=_ctrlRaw?JSON.parse(_ctrlRaw):{}; _ctrlEstado='ok'; return _ctrlDb;
+  });
+}
+function ctrlAbrir(){
+  ctrlRender();
+  var p; try{ p=ctrlBuscar(); }catch(e){ p=Promise.reject(e); }
+  p.catch(function(e){ console.warn('[Controladoria] leitura falhou:', e.message); if(_ctrlEstado!=='ok') _ctrlEstado='erro'; }).then(ctrlOnSync);
+}
 function ctrlN(v){ return Math.round(v).toLocaleString('pt-BR'); }
 function ctrlP(x){ return (Math.abs(x)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'; }
 function ctrlSeta(a, b){ // variação de a sobre b
@@ -44030,9 +44048,10 @@ function ctrlMarcar(id){
 
 function ctrlRender(){
   var box=document.getElementById('ctrl-frota'); if(!box) return;
-  var db=ctrlLer(), anos=Object.keys(db).filter(function(a){ return /^\d{4}$/.test(a); }).sort().reverse();
+  if(!ctrlPode()){ box.innerHTML=''; return; }
+  var db=_ctrlDb, anos=Object.keys(db).filter(function(a){ return /^\d{4}$/.test(a); }).sort().reverse();
   if(!anos.length){
-    box.innerHTML='<div class="mof-head"><div><div class="mof-h1">Manutenção de Frota</div><div class="mof-h2">Controladoria</div></div></div><div class="mof-card ctrl-vazio">Ainda não há dados carregados.</div>';
+    box.innerHTML='<div class="mof-head"><div><div class="mof-h1">Manutenção de Frota</div><div class="mof-h2">Controladoria</div></div></div><div class="mof-card ctrl-vazio">'+(_ctrlEstado==='carregando'?'Carregando…':_ctrlEstado==='erro'?'Não foi possível ler os dados da nuvem. Abra a tela de novo em instantes.':'Ainda não há dados carregados.')+'</div>';
     return;
   }
   if(anos.indexOf(_ctrl.ano)<0) _ctrl.ano=anos[0];
@@ -44088,12 +44107,15 @@ function ctrlRender(){
 }
 function ctrlOnSync(){ var p=document.getElementById('tab-controladoria'); if(p && p.classList.contains('active')) ctrlRender(); }
 
-// Carga do ano (rotina diária). Sem o 2º parâmetro (true) nada é gravado: devolve só a prévia do que muda.
+// Carga do ano (rotina diária). Assíncrona: use await. Sem o 2º parâmetro (true) nada é gravado: devolve só a prévia do que muda.
 // novo = { ano:2026, ate:'2026-12-22', pecas:{real:[12],orc:[12]}, manut:{…}, pneus:{…} } — mês sem dado = null.
 function ctrlCarregar(novo, aplicar){
+  return ctrlBuscar().then(function(db){ return ctrlAplicar(db, novo, aplicar); });
+}
+function ctrlAplicar(db, novo, aplicar){
   if(!novo || !/^20\d{2}$/.test(String(novo.ano))) throw new Error('Ano inválido');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(novo.ate||'')) throw new Error('Data "ate" inválida');
-  var db=ctrlLer(), ant=db[novo.ano]||null, reg={ate:novo.ate, em:new Date().toISOString()}, mudou=[];
+  var ant=db[novo.ano]||null, reg={ate:novo.ate, em:new Date().toISOString()}, mudou=[];
   if(ant && ant.ate>novo.ate) throw new Error('Os dados atuais ('+ant.ate+') são mais novos que os enviados. Nada foi gravado.');
   CTRL_ITENS.forEach(function(x){
     reg[x.id]={};
@@ -44106,10 +44128,14 @@ function ctrlCarregar(novo, aplicar){
   });
   var res={ano:novo.ano, ate:novo.ate, mudou:mudou, gravado:false};
   if(aplicar!==true) return res;
-  try{ if(ant && window.FB_SYNC && FB_SYNC._salvarHistorico) FB_SYNC._salvarHistorico(CTRL_KEY, localStorage.getItem(CTRL_KEY)); }catch(e){}
-  db[novo.ano]=reg; localStorage.setItem(CTRL_KEY, JSON.stringify(db));
+  try{ if(window.FB_SYNC && FB_SYNC._lockAtivaParaOutros && FB_SYNC._lockAtivaParaOutros()) throw new Error('trava'); }catch(e){ if(e.message==='trava') throw new Error('Sistema em manutenção por outro usuário. Nada foi gravado.'); }
+  try{ if(ant && window.FB_SYNC && FB_SYNC._salvarHistorico) FB_SYNC._salvarHistorico(CTRL_KEY, _ctrlRaw); }catch(e){}
+  var novoDb=Object.assign({}, db); novoDb[novo.ano]=reg; var raw=JSON.stringify(novoDb);
+  return ctrlRef().set({data:raw, _ts:Date.now(), _by:(window.FB_SYNC&&FB_SYNC.uid)||'anon'}).then(function(){
+  _ctrlDb=novoDb; _ctrlRaw=raw;
   try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Controladoria: manutenção de frota', novo.ano+' até '+novo.ate+': '+mudou.length+' valor(es) alterado(s)'); }catch(e){}
   ctrlOnSync(); res.gravado=true; return res;
+  });
 }
 </script>
 </body>
