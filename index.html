@@ -92,7 +92,9 @@ if(location.protocol!=='file:'){
     // viagens planejadas e vínculos de nomes (viagem/jornada → Quadro de Motoristas).
     'raguife_escala_v1',
     // (14/12) KM diário do rastreador (BDV vFleets) e controle de trocas por km.
-    'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1'
+    'raguife_km_diario_v1','raguife_mnt_trocas_v1','raguife_mnt_trocas_cfg_v1',
+    // (23/12) Controladoria › Manutenção de Frota (realizado x orçado por mês)
+    'raguife_controladoria_v1'
   ];
   // Propositalmente NÃO sincronizadas (são específicas de cada computador/sessão,
   // não dado compartilhado da empresa): raguife_session (login atual),
@@ -209,7 +211,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1110';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1630';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -1917,6 +1919,7 @@ if(location.protocol!=='file:'){
       'raguife_mnt_placas_v1':     [{panel:'manut-dash', fn:'manutRender'}]
     },
     _notifyUpdate:function(key){
+      if(key==='raguife_controladoria_v1' && typeof ctrlOnSync==='function'){ try{ ctrlOnSync(); }catch(e){} }
       // (14/12) Lançamentos/Programação por KM da Manutenção: redesenha só o que estiver aberto
       if((key.indexOf('raguife_mnt_ofc_')===0 || key==='raguife_abast_v2' || key==='raguife_frota_cad_v1' || key==='raguife_km_diario_v1') && typeof mofOnSync==='function'){ try{ mofOnSync(); }catch(e){} }
       // Atualização silenciosa e segura: se o dado que chegou da nuvem alimenta um
@@ -3147,6 +3150,22 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
 <style>
 /* (14/12) Manutenção — lançamentos, oficina interna e programação por KM */
 .mof-wrap{display:flex;flex-direction:column;gap:14px;padding:20px 24px}
+/* (23/12) Controladoria */
+.ctrl-up{color:#c12121}.ctrl-dn{color:#166534}.ctrl-nd{color:var(--txl)}
+.ctrl-sel{height:32px;padding:0 10px;border:none;border-radius:6px;background:#fff;color:var(--gd);font:700 12px 'Inter',sans-serif;cursor:pointer}
+.ctrl-kv{margin:4px 0 10px;white-space:nowrap}
+.ctrl-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;font-weight:800;white-space:nowrap}
+.ctrl-cmp small{display:block;font-size:10.5px;font-weight:500;color:var(--txl);margin-bottom:1px}
+.mof-kpi.ctrl-tot{background:var(--gd);border-color:var(--gd)}
+.ctrl-tot .mof-kl,.ctrl-tot .ctrl-cmp small{color:rgba(255,255,255,.8)}.ctrl-tot .mof-kv,.ctrl-tot .ctrl-nd{color:#fff}
+.ctrl-tot .ctrl-up{color:#ffc2ba}.ctrl-tot .ctrl-dn{color:#cfe6a8}
+.ctrl-gh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.ctrl-bts{display:flex;gap:6px;flex-wrap:wrap}.ctrl-bts .chart-toggle-btn{padding:8px 14px;font-size:11px}
+.ctrl-gw{overflow-x:auto}.ctrl-gw svg{display:block;width:100%;min-width:760px;height:auto;font-family:'Inter',sans-serif}
+.ctrl-gw text{text-anchor:middle;font-size:12px}.ctrl-gw .cm{fill:#777}.ctrl-gw .cv{fill:#1c1c1c;font-weight:700;stroke:#fff;stroke-width:4px;paint-order:stroke}
+.ctrl-gw .ce{font-weight:700;fill:#777}.ctrl-gw .ce.ctrl-up{fill:#c12121}.ctrl-gw .ce.ctrl-dn{fill:#166534}.ctrl-gw .cg{fill:#2e7d32}.ctrl-gw .cr{fill:#c12121}
+.mof-tbl.ctrl-tbl td,.mof-tbl.ctrl-tbl thead th{padding-left:4px;padding-right:4px;font-size:11.5px}.mof-tbl.ctrl-tbl thead th{font-size:10px;letter-spacing:0}.mof-tbl.ctrl-tbl td:first-child,.mof-tbl.ctrl-tbl th:first-child{padding-left:10px}.mof-tbl.ctrl-tbl td:last-child,.mof-tbl.ctrl-tbl th:last-child{padding-right:10px}.mof-tbl.ctrl-tbl thead th.n{text-align:right}.mof-tbl.ctrl-tbl td:first-child{font-family:inherit}
+.mof-tbl.ctrl-tbl td{font-variant-numeric:tabular-nums}.ctrl-nota{font-size:10.5px;color:var(--txl);margin-top:8px}.ctrl-vazio{text-align:center;color:var(--txl);padding:32px}
 .mof-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(135deg,var(--gd),#035c33);border-radius:12px;padding:14px 20px}
 .mof-h1{font-size:16px;font-weight:800;color:#fff}
 .mof-h2{font-size:11px;color:rgba(255,255,255,.72);margin-top:2px}
@@ -3338,6 +3357,17 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
           <div class="sb-child" id="sbch-fin-dashboard" onclick="selectModule('financeiro','fin-dashboard')"><div class="sb-dot"></div><span>Dashboard</span></div>
           <div class="sb-child" id="sbch-fin-tabela" onclick="selectModule('financeiro','fin-tabela')"><div class="sb-dot"></div><span>Rentabilidade de Viagens</span></div>
           <div class="sb-child" id="sbch-fin-retorno" onclick="selectModule('financeiro','fin-retorno')"><div class="sb-dot"></div><span>Indicadores Frete Retorno</span></div>
+        </div>
+      </div>
+      <!-- CONTROLADORIA -->
+      <div class="sb-group" id="sbg-controladoria">
+        <div class="sb-item sb-parent" id="sbi-controladoria" onclick="sbToggleGroup('controladoria')">
+          <div class="sb-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 17h14M5.5 17v-5M10 17V8M14.5 17V4"/></svg></div>
+          <span class="sb-lbl">Controladoria</span>
+          <svg class="sb-chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3,3 5,6 7,3"/></svg>
+        </div>
+        <div class="sb-children" id="sbc-controladoria">
+          <div class="sb-child" id="sbch-ctrl-frota" onclick="selectModule('controladoria','ctrl-frota')"><div class="sb-dot"></div><span>Manutenção de Frota</span></div>
         </div>
       </div>
       <div class="sb-group open" id="sbg-remuneracao">
@@ -4330,6 +4360,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
 </div><!-- /tab-abastecimento -->
 
 <!-- TAB MANUTENÇÃO -->
+<div class="tab-panel" id="tab-controladoria" style="padding:0;gap:0"><div class="mof-wrap" id="ctrl-frota"></div></div>
 <div class="tab-panel" id="tab-manutencao" style="padding:0;gap:0">
   <div class="subtab-nav">
     <button class="subtab-btn active" id="mnt-btn-dash"   onclick="mntTab('dash')">📊 Dashboard</button>
@@ -15709,7 +15740,7 @@ function sbToggleGroup(group){
   var grpEl = document.getElementById('sbg-'+group);
   var childEl = document.getElementById('sbc-'+group);
   var isOpen = grpEl && grpEl.classList.contains('open');
-  ['dashboard','frete','lancamento','gestao-rotina','manutencao','abastecimento','financeiro','remuneracao','jornada'].forEach(function(g){
+  ['dashboard','frete','lancamento','gestao-rotina','manutencao','abastecimento','financeiro','controladoria','remuneracao','jornada'].forEach(function(g){
     var ge=document.getElementById('sbg-'+g); var ce=document.getElementById('sbc-'+g);
     if(ge) ge.classList.remove('open');
     if(ce) ce.classList.remove('open');
@@ -15791,6 +15822,8 @@ function selectModule(mainTab, module){
     },30);
   } else if(mainTab==='financeiro'){
     setTimeout(function(){ if(typeof finTab==='function') finTab(module.replace('fin-','')); }, 30);
+  } else if(mainTab==='controladoria'){
+    setTimeout(ctrlRender, 30);
   } else if(mainTab==='remuneracao'){
     setTimeout(function(){
       var sub = module.replace('rv-','') || 'dash';
@@ -42039,13 +42072,13 @@ function perfImportRenderLog(){
 var AUTH_PROFILES = {
   'admin': {
     label: 'Acesso Total',
-    sidebar:  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao'],
+    sidebar:  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao','controladoria'],
     sbch:     ['frete-frota','frete-terceiros','diarias','grd-dash','pess-dash','frota-dash','exec-dash',
                'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
                'grd-painel','grd-entrada','pa-dashboard',
                'mnt-dash','mnt-lanc','mnt-prog','mnt-km','mnt-trocas','mnt-import',
                'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import',
-               'pess-dashboard','mnt-leve','caixa-logistica'],
+               'pess-dashboard','mnt-leve','caixa-logistica','ctrl-frota'],
     defaultTab: ['dashboard','frete-frota']
   },
   'transportes': {
@@ -42146,7 +42179,7 @@ function authApplyProfile(profileKey){
   if(!prof){ console.warn('Perfil não encontrado:', profileKey); return; }
 
   // Mostrar/ocultar itens do sidebar principal
-  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao'].forEach(function(id){
+  ['dashboard','lancamento','gestao-rotina','manutencao','abastecimento','remuneracao','controladoria'].forEach(function(id){
     var el = document.getElementById('sbi-'+id);
     if(el) el.parentElement.style.display = prof.sidebar.indexOf(id) >= 0 ? '' : 'none';
   });
@@ -42156,7 +42189,7 @@ function authApplyProfile(profileKey){
     'saida','frete-retorno','frete-terceiros-lanc','diarias-lanc','pess-lanc','frota-lanc',
     'grd-painel','grd-entrada','pa-dashboard','mnt-dash','mnt-placas','mnt-forns','mnt-trocas','mnt-import','mnt-lanc','mnt-prog','mnt-km',
     'abast-dash','abast-placas','abast-estados','abast-alertas','abast-import','pess-dashboard',
-    'mnt-marcas','mnt-leve','caixa-logistica'];
+    'mnt-marcas','mnt-leve','caixa-logistica','ctrl-frota'];
   allSbch.forEach(function(id){
     var el = document.getElementById('sbch-'+id);
     if(el) el.style.display = prof.sbch.indexOf(id) >= 0 ? '' : 'none';
@@ -43951,6 +43984,133 @@ function mofOnSync(){
   try{ mofRenderAtual(); }catch(e){ console.warn('[Manutenção] atualização após sincronização falhou:', e.message); }
 }
 
+
+// ════════════════════════════════════════════════════════════════
+// (23/12) CONTROLADORIA › MANUTENÇÃO DE FROTA
+// Realizado e orçado por mês (contas 32020010001, 32020010002 e 32020010004, centro 001 Transporte)
+// vindos do Painel Orçamentário. Os valores ficam só na nuvem (raguife_controladoria_v1), nunca no código.
+// Formato: { "2026": { ate:'AAAA-MM-DD', em:'ISO', pecas:{real:[12],orc:[12]}, manut:{…}, pneus:{…} } }
+// ════════════════════════════════════════════════════════════════
+var CTRL_KEY = 'raguife_controladoria_v1';
+var CTRL_ITENS = [
+  {id:'pecas', nome:'Peças, acessórios e outros', curto:'Peças'},
+  {id:'manut', nome:'Manutenção de veículos',     curto:'Manutenção'},
+  {id:'pneus', nome:'Pneus e recapagem',          curto:'Pneus'}
+];
+var CTRL_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+var _ctrl = {ano:null, mes:null, sel:['pecas','manut','pneus']};
+
+function ctrlLer(){ try{ return JSON.parse(localStorage.getItem(CTRL_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function ctrlN(v){ return Math.round(v).toLocaleString('pt-BR'); }
+function ctrlP(x){ return (Math.abs(x)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'; }
+function ctrlSeta(a, b){ // variação de a sobre b
+  if(a==null || !b) return '<span class="ctrl-nd">–</span>';
+  var x=a/b-1; return '<span class="'+(x>0?'ctrl-up':'ctrl-dn')+'">'+(x>0?'▲ ':'▼ ')+ctrlP(x)+'</span>';
+}
+// Soma dos itens por mês; null = mês sem dado
+function ctrlSoma(d, ids, campo){
+  return CTRL_MESES.map(function(_, i){
+    var t=0, tem=false;
+    ids.forEach(function(k){ var v=((d[k]||{})[campo]||[])[i]; if(typeof v==='number'){ t+=v; tem=true; } });
+    return tem ? t : null;
+  });
+}
+function ctrlEmAndamento(ano, i){ var h=new Date(); return +ano===h.getFullYear() && i===h.getMonth(); }
+
+function ctrlSetAno(v){ _ctrl.ano=v; _ctrl.mes=null; ctrlRender(); }
+function ctrlSetMes(v){ _ctrl.mes=+v; ctrlRender(); }
+function ctrlMarcar(id){
+  var todos=CTRL_ITENS.map(function(x){ return x.id; }), s=_ctrl.sel;
+  if(id==='total') s=todos;
+  else if(s.length===todos.length) s=[id];
+  else { s = s.indexOf(id)>=0 ? s.filter(function(x){ return x!==id; }) : s.concat(id); if(!s.length) s=todos; }
+  _ctrl.sel=todos.filter(function(x){ return s.indexOf(x)>=0; });
+  ctrlRender();
+}
+
+function ctrlRender(){
+  var box=document.getElementById('ctrl-frota'); if(!box) return;
+  var db=ctrlLer(), anos=Object.keys(db).filter(function(a){ return /^\d{4}$/.test(a); }).sort().reverse();
+  if(!anos.length){
+    box.innerHTML='<div class="mof-head"><div><div class="mof-h1">Manutenção de Frota</div><div class="mof-h2">Controladoria</div></div></div><div class="mof-card ctrl-vazio">Ainda não há dados carregados.</div>';
+    return;
+  }
+  if(anos.indexOf(_ctrl.ano)<0) _ctrl.ano=anos[0];
+  var ano=_ctrl.ano, d=db[ano], todos=CTRL_ITENS.map(function(x){ return x.id; });
+  var tot=ctrlSoma(d,todos,'real'), ult=-1; tot.forEach(function(v,i){ if(v!=null) ult=i; });
+  if(_ctrl.mes==null || tot[_ctrl.mes]==null) _ctrl.mes=Math.max(0,ult);
+  var m=_ctrl.mes, ate=/^\d{4}-\d{2}-\d{2}$/.test(d.ate||'') ? d.ate.split('-').reverse().join('/') : '–';
+
+  var h='<div class="mof-head"><div><div class="mof-h1">Manutenção de Frota</div><div class="mof-h2">Transporte · dados até '+ate+'</div></div><div class="mof-acts">'
+    +(anos.length>1?'<select class="ctrl-sel" aria-label="Ano" onchange="ctrlSetAno(this.value)">'+anos.map(function(a){ return '<option'+(a===ano?' selected':'')+'>'+a+'</option>'; }).join('')+'</select>':'')
+    +'<select class="ctrl-sel" aria-label="Mês" onchange="ctrlSetMes(this.value)">'+CTRL_MESES.map(function(n,i){ return tot[i]==null?'':'<option value="'+i+'"'+(i===m?' selected':'')+'>'+n+(ctrlEmAndamento(ano,i)?' (em andamento)':'')+'</option>'; }).join('')+'</select></div></div>';
+
+  // Cartões
+  h+='<div class="mof-kpis">'+[{curto:'Total',ids:todos}].concat(CTRL_ITENS.map(function(x){ return {curto:x.curto,ids:[x.id]}; })).map(function(c,i){
+    var r=ctrlSoma(d,c.ids,'real'), o=ctrlSoma(d,c.ids,'orc');
+    return '<div class="mof-kpi'+(i?'':' ctrl-tot')+'"><div class="mof-kl">'+c.curto+'</div><div class="mof-kv ctrl-kv">R$ '+ctrlN(r[m]||0)+'</div>'
+      +'<div class="ctrl-cmp"><div><small>vs. '+(m?CTRL_MESES[m-1].toLowerCase():'anterior')+'</small>'+ctrlSeta(r[m], m?r[m-1]:null)+'</div><div><small>vs. orçado</small>'+ctrlSeta(r[m], o[m])+'</div></div></div>';
+  }).join('')+'</div>';
+
+  // Gráfico
+  var sel=_ctrl.sel, tudo=sel.length===todos.length, R=ctrlSoma(d,sel,'real'), O=ctrlSoma(d,sel,'orc');
+  var nome=tudo?'Total':CTRL_ITENS.filter(function(x){ return sel.indexOf(x.id)>=0; }).map(function(x){ return x.curto; }).join(' + ');
+  var topo=Math.max.apply(null,R.concat(O).map(function(v){ return v||0; }))||1, W=1060/12, Y=function(v){ return 262-Math.max(0,v)/topo*225; };
+  var bar='', lbl='', pts=[], temParcial=false;
+  CTRL_MESES.forEach(function(n,i){
+    var cx=10+(i+.5)*W, v=R[i], o=O[i], parc=ctrlEmAndamento(ano,i); if(o!=null) pts.push([10+i*W,Y(o)],[10+(i+1)*W,Y(o)]);
+    lbl+='<text x="'+cx+'" y="282" class="cm">'+n.slice(0,3)+(parc?'*':'')+'</text>';
+    if(v==null) return;
+    if(parc) temParcial=true;
+    bar+='<rect x="'+(cx-23)+'" y="'+Y(v)+'" width="46" height="'+(262-Y(v))+'" rx="3" class="'+(o!=null&&v>o?'cr':'cg')+'"'+(parc?' opacity=".6"':'')+'><title>'+n+': R$ '+ctrlN(v)+(o!=null?' (orçado R$ '+ctrlN(o)+')':'')+'</title></rect>';
+    lbl+='<text x="'+cx+'" y="'+(Y(v)-8)+'" class="cv">'+ctrlN(v)+'</text>';
+    var a=i?R[i-1]:null, x=a?v/a-1:null;
+    lbl+='<text x="'+cx+'" y="302" class="ce '+(x==null?'':x>0?'ctrl-up':'ctrl-dn')+'">'+(x==null?'–':(x>0?'▲ ':'▼ ')+ctrlP(x))+'</text>';
+  });
+  var oV=O.filter(function(v){ return v!=null; }), oIgual=oV.length && oV.every(function(v){ return v===oV[0]; });
+  h+='<div class="mof-card"><div class="ctrl-gh"><div class="chart-title">Realizado x orçado: '+nome+'</div><div class="ctrl-bts" role="group" aria-label="Itens do gráfico">'
+    +[{id:'total',curto:'Total'}].concat(CTRL_ITENS).map(function(b){ var on=b.id==='total'?tudo:(!tudo&&sel.indexOf(b.id)>=0); return '<button type="button" class="chart-toggle-btn'+(on?' active':'')+'" aria-pressed="'+on+'" onclick="ctrlMarcar(\''+b.id+'\')">'+b.curto+'</button>'; }).join('')+'</div></div>'
+    +'<div class="ctrl-gw"><svg viewBox="0 0 1080 310" role="img" aria-label="Realizado por mês em barras e orçado em linha: '+nome+'"><line x1="10" x2="1070" y1="262" y2="262" stroke="#d8dbd8"/>'+bar
+    +(pts.length?'<polyline fill="none" stroke="#C9A227" stroke-width="3" points="'+pts.map(function(p){ return p.join(','); }).join(' ')+'"/>':'')+lbl+'</svg></div>'
+    +'<div class="chart-legend"><span class="leg-item"><span class="leg-dot" style="background:#2e7d32"></span>Dentro</span><span class="leg-item"><span class="leg-dot" style="background:#c12121"></span>Acima</span>'
+    +'<span class="leg-item"><span style="width:18px;height:3px;background:#C9A227"></span>Orçado'+(oIgual?': '+ctrlN(oV[0]):'')+'</span><span class="leg-item">▲▼ sobre o mês anterior</span>'+(temParcial?'<span class="leg-item">* Em andamento</span>':'')+'</div></div>';
+
+  // Tabela
+  var linha=function(n, v){
+    var com=v.filter(function(x){ return x!=null; }), fech=v.filter(function(x,i){ return x!=null && !ctrlEmAndamento(ano,i); }), s=function(a){ return a.reduce(function(t,x){ return t+x; },0); };
+    return '<td>'+n+'</td>'+v.map(function(x){ return '<td class="n">'+(x==null?'–':ctrlN(x))+'</td>'; }).join('')+'<td class="n"><b>'+ctrlN(s(com))+'</b></td><td class="n">'+(fech.length?ctrlN(s(fech)/fech.length):'–')+'</td>';
+  };
+  h+='<div class="mof-card"><div class="chart-title" style="margin-bottom:12px">Custo por mês (R$)</div><div class="mof-tw"><table class="mof-tbl ctrl-tbl"><thead><tr><th>Item</th>'
+    +CTRL_MESES.map(function(n,i){ return '<th class="n">'+n.slice(0,3)+(ctrlEmAndamento(ano,i)?'*':'')+'</th>'; }).join('')+'<th class="n">Total</th><th class="n">Média**</th></tr></thead><tbody>'
+    +CTRL_ITENS.map(function(x){ return '<tr>'+linha(x.nome, ctrlSoma(d,[x.id],'real'))+'</tr>'; }).join('')+'</tbody><tfoot><tr>'+linha('Total',tot)+'</tr></tfoot></table></div>'
+    +'<div class="ctrl-nota">'+(temParcial?'* Em andamento. ':'')+'** Só meses fechados.</div></div>';
+  box.innerHTML=h;
+}
+function ctrlOnSync(){ var p=document.getElementById('tab-controladoria'); if(p && p.classList.contains('active')) ctrlRender(); }
+
+// Carga do ano (rotina diária). Sem o 2º parâmetro (true) nada é gravado: devolve só a prévia do que muda.
+// novo = { ano:2026, ate:'2026-12-22', pecas:{real:[12],orc:[12]}, manut:{…}, pneus:{…} } — mês sem dado = null.
+function ctrlCarregar(novo, aplicar){
+  if(!novo || !/^20\d{2}$/.test(String(novo.ano))) throw new Error('Ano inválido');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(novo.ate||'')) throw new Error('Data "ate" inválida');
+  var db=ctrlLer(), ant=db[novo.ano]||null, reg={ate:novo.ate, em:new Date().toISOString()}, mudou=[];
+  if(ant && ant.ate>novo.ate) throw new Error('Os dados atuais ('+ant.ate+') são mais novos que os enviados. Nada foi gravado.');
+  CTRL_ITENS.forEach(function(x){
+    reg[x.id]={};
+    ['real','orc'].forEach(function(c){
+      var v=(novo[x.id]||{})[c];
+      if(!Array.isArray(v) || v.length!==12 || v.some(function(n){ return n!==null && !(typeof n==='number' && isFinite(n)); })) throw new Error('Valores inválidos: '+x.nome+' / '+c);
+      reg[x.id][c]=v.slice();
+      v.forEach(function(n,i){ var a=ant?ant[x.id][c][i]:null; if(a!==null && n===null) throw new Error('Faltou '+x.nome+' em '+CTRL_MESES[i]+'. Nada foi gravado.'); if(a!==n) mudou.push({item:x.curto,tipo:c,mes:CTRL_MESES[i],de:a,para:n}); });
+    });
+  });
+  var res={ano:novo.ano, ate:novo.ate, mudou:mudou, gravado:false};
+  if(aplicar!==true) return res;
+  try{ if(ant && window.FB_SYNC && FB_SYNC._salvarHistorico) FB_SYNC._salvarHistorico(CTRL_KEY, localStorage.getItem(CTRL_KEY)); }catch(e){}
+  db[novo.ano]=reg; localStorage.setItem(CTRL_KEY, JSON.stringify(db));
+  try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Controladoria: manutenção de frota', novo.ano+' até '+novo.ate+': '+mudou.length+' valor(es) alterado(s)'); }catch(e){}
+  ctrlOnSync(); res.gravado=true; return res;
+}
 </script>
 </body>
 </html>
