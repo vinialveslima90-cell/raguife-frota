@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-24T1015';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-24T1045';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -44554,11 +44554,11 @@ function dreTelaLanc(B, _m, ms){
   var f=function(x,c){ return x==null?'':dreSg(x)+x.toLocaleString('pt-BR',{maximumFractionDigits:c}).replace('-',''); };
   var campo=function(k,nome,c){ var au=DRE_AUTO.indexOf(k)>=0, v=op[k][i]; return '<label class="dre-cp"><span>'+nome+'</span><input type="text" inputmode="decimal" data-k="'+k+'" value="'+f(v,3)+'" placeholder="'+(au&&a[k]!=null?f(a[k],c):'lançar')+'"'+(au?' class="dre-au"':'')+' oninput="dreSujo()"></label>'; };
   var calc=function(n,v){ return '<div class="dre-cp dre-ca"><span>'+n+'</span><b>'+v+'</b></div>'; };
-  var pos=B.ms.indexOf(i), T=dreIndicadores(B), dif=pos>=0&&a.gas?a.gas+a.ar+B.V.comb[pos]:null;
+  var pos=B.ms.indexOf(i), T=dreIndicadores(B);
   var h='<div class="mof-card"><div class="ctrl-gh" style="margin-bottom:14px"><div class="chart-title">Dados operacionais de '+CTRL_MESES[i].toLowerCase()+'</div>'+dreBotoes([['Fechado','F'],['Projeção','P']],function(k){ return st===k; },'dreSt')+'</div><div class="dre-tri">'
     +'<fieldset><legend>Frota</legend>'+campo('km','Km rodado',0)+campo('via','Número de viagens',0)+campo('fro','Veículos em operação',0)+calc('Coletas de MP (à parte)',f(a.mp,0)||'–')+calc('Cobertura do rastreador',dreFm(a.cob,0,'%'))+'</fieldset>'
     +'<fieldset><legend>Toneladas</legend>'+campo('mat','Matriz (P.A.)',1)+campo('ret','Frete Retorno e MP',1)+campo('pet','Frete Pet',1)+campo('bd','Bom Despacho (P.A.)',1)+campo('ter','Terceirizado',1)+campo('ven','Toneladas vendidas',1)+(pos>=0?calc('Total da frota própria',T.toneladas[pos]==null?'–':dreNf(T.toneladas[pos],1)):'')+'</fieldset>'
-    +'<fieldset><legend>Diesel (vem do Abastecimento)</legend>'+calc('Litros, interno',dreNf(a.li))+calc('Preço por litro, interno',a.li?'R$ '+dreNf(a.vi/a.li,2):'–')+calc('Litros, externo',dreNf(a.le))+calc('Preço por litro, externo',a.le?'R$ '+dreNf(a.ve/a.le,2):'–')+calc('Km por litro',dreFm(a.kml,2,''))+calc('Diferença para o DRE',dif==null?'–':drePm(dif)+dreNf(dif/1000)+' mil')+'</fieldset></div>'
+    +'<fieldset><legend>Diesel (base do Abastecimento)</legend>'+calc('Litros, interno',dreNf(a.li))+calc('Preço por litro, interno',a.li?'R$ '+dreNf(a.vi/a.li,2):'–')+calc('Litros, externo',dreNf(a.le))+calc('Preço por litro, externo',a.le?'R$ '+dreNf(a.ve/a.le,2):'–')+calc('Km por litro',dreFm(a.kml,2,''))+'</fieldset></div>'
     +'<div class="dre-sv"><button type="button" class="btn-prim" id="dre-bsv" onclick="dreSalvar()">Salvar lançamento</button><span id="dre-av" role="status">'+(_dre.sujo?'Alterações não salvas':'Em cinza: vem da plataforma. Digite só se precisar corrigir; apague para voltar ao automático.')+'</span></div></div>';
   var man=DRE_OP.filter(function(k){ return DRE_AUTO.indexOf(k)<0; });
   return h+'<div class="mof-card"><div class="chart-title" style="margin-bottom:12px">Situação dos meses</div><div class="mof-tw"><table class="mof-tbl dre-tbl"><thead><tr><th>Mês</th><th class="n">Campos manuais</th><th class="n">Rastreador</th><th class="n">DRE</th><th class="n">Status</th></tr></thead><tbody>'
