@@ -44720,6 +44720,13 @@ function kmFecharMes(ano, mes, linhas, opts){
 .rg-pilha .mof-kpi{flex:1;padding:9px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);column-gap:10px;align-items:center}
 .rg-pilha .mof-kv{margin:2px 0 0;grid-column:1}.rg-pilha .mof-kl{grid-column:1;margin:0}.rg-pilha .ctrl-cmp{grid-column:2;grid-row:1/3;font-size:12px}.rg-pilha .ctrl-cmp>div{white-space:normal}
 #modpanel-frete-frota #kpi-grid.rg-tres{grid-template-columns:1.25fr 1fr 1fr}
+#kpi-grid.rg-tres{align-items:stretch}#kpi-grid.rg-tres .kpi-card{overflow:visible}
+#kpi-grid .rg-rec{display:flex;flex-direction:column}
+#kpi-grid .rg-rec .kpi-val{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:4px 0 0}
+#kpi-grid .rg-rec .rg-cmp{font-size:12px;text-align:right;line-height:1.3}#kpi-grid .rg-rec .rg-cmp small{display:block;font-size:10.5px;font-weight:500;color:var(--txl)}
+#kpi-grid .rg-rec .kpi-breakdown{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:8px;margin-top:10px;padding-top:8px}
+#kpi-grid .rg-rec .kpi-bd-val i{display:inline-block;min-width:46px;text-align:right;font-style:normal;font-weight:500;color:var(--txl)}
+#kpi-grid .rg-rec .kpi-bd-bar-wrap{margin-top:5px;height:5px}
 @media(max-width:1000px){#modpanel-frete-frota #kpi-grid.rg-tres{grid-template-columns:1fr}}
 .rg-nota{font-size:11.5px;color:var(--txm);background:#fff;border:1px solid var(--gb);border-radius:10px;padding:9px 14px;display:flex;flex-wrap:wrap;gap:4px 18px}
 .rg-nota b{color:var(--txt)}.rg-nota a{color:var(--gd);font-weight:700;cursor:pointer;text-decoration:underline}
@@ -44911,7 +44918,7 @@ var RG_LABELS={ id:'rgLabels', afterDatasetsDraw:function(ch){
         var outros=ds.filter(function(o2,j){ return j!==di&&ch.isDatasetVisible(j)&&ch.getDatasetMeta(j).type==='line'&&o2.pointRadius!==0&&!/^\d{4}/.test(o2.label||'')&&o2.data[i]!=null; }).map(function(o2){ return o2.data[i]; });
         var acima=outros.some(function(q){ return q>v; }), abaixo=outros.some(function(q){ return q<v; }), cima=[e.x,e.y-12,'center',0,true], baixo=[e.x,e.y+13,'center',0,e.y+20<A.bottom+4];
         if(!acima) ops.push(cima,[e.x,e.y-24,'center',0,true]); else if(!abaixo) ops.push(baixo,[e.x,e.y+25,'center',0,e.y+32<A.bottom+4]); else ops.push(cima,baixo);
-        if(!outros.length){ var q0=d.data[i-1], q1=d.data[i+1]; ops=(q0!=null||q1!=null)&&(q0==null||q0>v)&&(q1==null||q1>v)?[baixo,cima]:[cima,baixo]; } // no vale o rótulo fica embaixo, fora da linha
+        if(!outros.length){ var q0=d.data[i-1], q1=d.data[i+1]; ops=d.showLine===false?[cima]:(q0!=null||q1!=null)&&(q0==null||q0>v)&&(q1==null||q1>v)?[baixo,cima]:[cima,baixo]; } // no vale o rótulo fica embaixo, fora da linha
       }
       for(var k=0;k<ops.length;k++){
         var o=ops[k]; if(!o[4]) continue;
@@ -45060,8 +45067,8 @@ function rgComMes(id,valor,fn){ // roda fn com outro mês no filtro e devolve o 
 function rgFrete(data){
   var gr=rgEl('kpi-grid'); if(!gr||gr.children.length<4) return;
   var m=rgV('f-mes'), res=function(l){ var b=l.filter(entraCalculoRetorno), t=function(k){ return rgSoma(l,function(r){ return r[k]; })/1000; }; return {n:l.length,com:l.filter(function(r){ return r.retorno==='Sim'; }).length,pct:b.length?b.filter(function(r){ return r.retorno==='Sim'; }).length/b.length*100:null,nb:b.length,pe:t('peso_ent'),pr:t('peso_ret')}; };
-  var s=res(data), a=null, leg='', h=new Date();
-  if(/^\d\d\/\d{4}$/.test(m)){ var p=rgMesAnt(+m.slice(3),+m.slice(0,2)), parc=ctrlEmAndamento(m.slice(3),+m.slice(0,2)-1), l=rgComMes('f-mes',String(p.mes).padStart(2,'0')+'/'+p.ano,fd); if(l&&l.length){ if(parc) l=l.filter(function(r){ return +String(r.dt_carg).slice(8,10)<=h.getDate(); }); a=res(l); leg='vs. '+RG_MES[p.mes-1].toLowerCase()+(parc?' até dia '+h.getDate():''); } }
+  var s=res(data), a=null, leg='', h=new Date(), p=null, l=null, parc=false;
+  if(/^\d\d\/\d{4}$/.test(m)){ p=rgMesAnt(+m.slice(3),+m.slice(0,2)); parc=ctrlEmAndamento(m.slice(3),+m.slice(0,2)-1); l=rgComMes('f-mes',String(p.mes).padStart(2,'0')+'/'+p.ano,fd); if(l&&l.length){ if(parc) l=l.filter(function(r){ return +String(r.dt_carg).slice(8,10)<=h.getDate(); }); a=res(l); leg='vs. '+RG_MES[p.mes-1].toLowerCase()+(parc?' até dia '+h.getDate():''); } }
   var c=function(x,y,b,t){ return a?[leg,rgVar(x,y,b,t)]:null; }, tmp=document.createElement('div');
   rgCards(tmp,[
     {l:'Viagens',v:rgN(s.n),c:[c(s.n,a&&a.n,'mais'),['com retorno',rgTxt(rgN(s.com))]]},
@@ -45069,6 +45076,14 @@ function rgFrete(data){
     {l:'Toneladas',v:rgN(s.pe+s.pr),c:[c(s.pe+s.pr,a&&a.pe+a.pr,'mais'),['de retorno',rgTxt(rgN(s.pr))]]}
   ]);
   tmp.className='rg-pilha'; gr.children[1].remove(); gr.children[1].remove(); gr.replaceChild(tmp,gr.children[0]); gr.classList.add('rg-tres');
+  // Receita: valor e comparação no topo; cada origem com valor, % e barra, ocupando a altura do cartão
+  var rec=gr.children[1], bd=rec&&rec.querySelector('.kpi-breakdown'); if(!bd) return; rec.classList.add('rg-rec');
+  var cp=freteReceitaComposicao(data,fdRetorno()), v=rec.querySelector('.kpi-val'), ant=null;
+  if(a&&p) ant=rgComMes('f-mes',String(p.mes).padStart(2,'0')+'/'+p.ano,function(){ return freteReceitaComposicao(l,parc?fdRetorno().filter(function(r){ return +String(r.dt_desc).slice(8,10)<=h.getDate(); }):fdRetorno()).total; });
+  v.innerHTML='<span>'+rgRS(cp.total)+'</span>'+(ant?'<span class="rg-cmp"><small>'+leg+'</small>'+rgVar(cp.total,ant,'mais')+'</span>':'');
+  var vs=[cp.retorno,cp.mp,cp.entrega,cp.terceirizada], rows=Array.from(bd.querySelectorAll('.kpi-breakdown-row')), bars=Array.from(bd.querySelectorAll('.kpi-bd-bar-wrap')); if(rows.length!==4||bars.length!==4) return;
+  bd.innerHTML=''; rows.map(function(r,i){ return i; }).sort(function(x,y){ return vs[y]-vs[x]; }).forEach(function(i){
+    var g=document.createElement('div'); g.className='rg-it'; rows[i].style.marginTop='0'; rows[i].style.padding='0'; rows[i].querySelector('.kpi-bd-val').innerHTML=rgRS(vs[i])+'<i>'+(cp.total?rgN(vs[i]/cp.total*100,1):'0,0')+'%</i>'; g.append(rows[i],bars[i]); bd.appendChild(g); });
 }
 
 function rgFt(data){
