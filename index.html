@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-24T0930';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-24T1015';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -11035,8 +11035,10 @@ function renderCharts(data){
   // até o Chart.js estar disponível — nunca mais fica vazio por essa corrida.
   if(typeof Chart === 'undefined'){ setTimeout(function(){ renderCharts(data); }, 300); return; }
   Chart.defaults.color='#777';Chart.defaults.font.family="'Inter',sans-serif";Chart.defaults.font.size=11;
+  // (24/12) gráficos de evolução ignoram o filtro de mês (com ele, sobrava uma barra só)
+  const dataEvol=typeof rgComMes==='function'?(rgComMes('f-mes','',fd)||data):data;
   const bm={};
-  data.forEach(r=>{const m=GML(r.dt_carg);if(!m)return;if(!bm[m])bm[m]={com:0,sem:0,pe:0,pr:0,rr:0,rm:0,re:0,ro:0,baseTot:0,baseCom:0,tonRetMP:0,viagens:0};
+  dataEvol.forEach(r=>{const m=GML(r.dt_carg);if(!m)return;if(!bm[m])bm[m]={com:0,sem:0,pe:0,pr:0,rr:0,rm:0,re:0,ro:0,baseTot:0,baseCom:0,tonRetMP:0,viagens:0};
     var _excl=['Bitruck Silo','Carreta Silo'];
     if(_excl.indexOf(r.categoria)<0){if(r.retorno==='Sim')bm[m].com++;else bm[m].sem++;}
     bm[m].pe+=r.peso_ent/1000;
@@ -11051,7 +11053,7 @@ function renderCharts(data){
   // propósito: contar viagem/peso de entrega pela base explodida contaria uma viagem
   // de 2 pernas como 2 viagens, o que é errado — essas métricas continuam vindo da
   // base original, só a receita/peso DE RETORNO é que precisa ver cada perna.
-  freteExplodirPernas(data).forEach(r=>{
+  freteExplodirPernas(dataEvol).forEach(r=>{
     const m=GML(r.dt_carg); if(!m) return;
     if(!bm[m]) bm[m]={com:0,sem:0,pe:0,pr:0,rr:0,rm:0,re:0,ro:0,baseTot:0,baseCom:0,tonRetMP:0,viagens:0};
     bm[m].pr+=(r.peso_ret||0)/1000;
@@ -11087,7 +11089,7 @@ function renderCharts(data){
   // Considera Frete Retorno + Coleta MP como "frete retorno" (conforme regra de negócio).
   // Usa a MESMA base (bm) e a MESMA regra de elegibilidade (entraCalculoRetorno) do
   // KPI "Aproveit. de Retorno" — fonte única.
-  window._retEvolRaw={data:data,bm:bm,ms:ms};
+  window._retEvolRaw={data:dataEvol,bm:bm,ms:ms};
   window._retEvolMode=window._retEvolMode||'pct';
   var _bmR=bm,_msR=ms;
   function _buildChRetEvol(){
@@ -15782,6 +15784,7 @@ function sbToggleGroup(group){
 function hdrAtualizarTitulo(){
   try{
     var ch=document.querySelector('.sb-child.active'), crumb=document.getElementById('hdr-crumb'), pg=document.getElementById('hdr-page');
+    if(!ch && crumb && pg && _currentMainTab==='jornada'){ crumb.textContent=''; pg.textContent='Gestão de Jornada'; return; }
     if(!ch||!crumb||!pg) return;
     var grupo=ch.closest('.sb-group')||ch.parentElement.parentElement, pai=grupo?grupo.querySelector('.sb-parent .sb-lbl'):null;
     crumb.textContent = pai ? pai.textContent.trim() : '';
@@ -17136,7 +17139,8 @@ function custoRealCalcularViagem(r){
     kmReal = r.km_final - r.km_saida; kmFonte = 'hodômetro (Km Final − Km Saída)';
   } else if(r.km!=null && r.km_desloc_retorno!=null && grupoNum!=null){
     var kmPadrao = grupoNum*100*2;
-    kmReal = kmPadrao + (parseFloat(r.km_desloc_retorno)||0); kmFonte = 'estimado (Km padrão do grupo + deslocamento)';
+    kmReal = kmPadrao + Math.max(0, parseFloat(r.km_desloc_retorno)||0); // (24/12) negativo = Km Final digitado como distância; não pode virar custo negativo
+    kmFonte = 'estimado (Km padrão do grupo + deslocamento)';
   } else if(r.retorno==='Não' && grupoNum!=null){
     // Retorno vazio sem hodômetro preenchido — usa só o Km padrão de ida e volta do
     // grupo, sem nenhum ajuste de retorno (não existe perna de retorno pra ajustar).
@@ -18492,14 +18496,15 @@ function finRenderDashboard(){
       if(v!=null) somaItens[k] = (somaItens[k]||0)+v;
     });
   });
-  var labelsCusto = Object.keys(somaItens).sort(function(a,b){ return somaItens[b]-somaItens[a]; });
+  var nomesCusto={manutencao:'Manutenção',pedagio:'Pedágio',diaria:'Diárias',varRef:'Variável (estimado)'};
+  var labelsCusto = Object.keys(somaItens).filter(function(k){ return somaItens[k]>0; }).sort(function(a,b){ return somaItens[b]-somaItens[a]; });
   var coresCusto = {diesel:'#024F2B', arla:'#549E39', pneu:'#739630', manutencao:'#ca8a04', fixos:'#dc2626', pedagio:'#8AB833', diaria:'#0369a1', varRef:'#d97706'};
   var canvasCustos = g('fin-ch-custos');
   if(canvasCustos && typeof Chart!=='undefined'){
     if(CHS['fin-ch-custos']) CHS['fin-ch-custos'].destroy();
     CHS['fin-ch-custos'] = new Chart(canvasCustos, {
       type:'bar',
-      data:{ labels:labelsCusto.map(function(k){return k==='varRef' ? 'Variável (referência — estimado)' : k.charAt(0).toUpperCase()+k.slice(1);}),
+      data:{ labels:labelsCusto.map(function(k){return nomesCusto[k] || k.charAt(0).toUpperCase()+k.slice(1);}),
         datasets:[{ data:labelsCusto.map(function(k){return somaItens[k];}), backgroundColor:labelsCusto.map(function(k){return coresCusto[k]||'#549E39';}),
           datalabels:{display:true,anchor:'end',align:'right',offset:4,
             backgroundColor:'rgba(255,255,255,.9)',borderRadius:3,padding:{top:1,bottom:1,left:4,right:4},
@@ -18726,9 +18731,9 @@ function retIndRender(){
     }).join('');
   }
 
-  // Evolução mensal (Receita e Toneladas)
+  // Evolução mensal (Receita e Toneladas) — (24/12) sem o filtro de mês
   var porMes = {};
-  dados.forEach(function(x){
+  ((typeof rgComMes==='function' && rgComMes('ri-f-mes','',function(){ return retIndFiltrar(full); })) || dados).forEach(function(x){
     if(!x.ano||!x.mes) return;
     var k = x.ano+'-'+String(x.mes).padStart(2,'0');
     if(!porMes[k]) porMes[k] = {receita:0, ton:0};
@@ -23177,6 +23182,7 @@ function grdDashGetMonthTotal(dim, cfg, data){
   // Soma todos os valores de todos os indicadores e sections de um mês
   var total = 0;
   cfg.sections.forEach(function(sec, si){
+    if(sec.tipo!=='ocorrencia') return; // (24/12) tonelada e percentual não se somam com ocorrência
     sec.indicadores.forEach(function(ind){
       for(var d=1; d<=31; d++){
         var id = grdInputId(dim, si, ind, d);
@@ -23282,40 +23288,45 @@ function grdDashRenderTable(dim, cfg, allData){
     // Linha de cabeçalho da section
     html += '<tr><td colspan="'+(14)+'" style="padding:6px 12px;background:var(--gg);font-size:10px;font-weight:800;text-transform:uppercase;color:'+cfg.color+';letter-spacing:.5px">'+sec.title+' <span style="font-weight:400;color:var(--txl);text-transform:none">'+sec.unit+'</span></td></tr>';
 
+    var secPct=sec.tipo==='percentual'||sec.tipo==='checklist'; // (24/12) percentual é média, nunca soma
     // Linha por indicador
     sec.indicadores.forEach(function(ind){
+      // quantidades lançadas na seção de % (previstas, disponíveis) somam; no prazo é 0 ou 1 por dia
+      var ehPct = secPct && !(dim==='entrega' && /PREVISTAS|DISPON/.test(ind));
       var rowTotal = 0; var rowHasData = false;
       var cells = '';
       var monthTotals = allData.map(function(data){
-        var sum = 0;
+        var sum = 0, qtd = 0, topo = 0;
         for(var d=1; d<=31; d++){
           var v = parseFloat(data[grdInputId(dim,si,ind,d)]||'');
-          if(!isNaN(v)){ sum+=v; rowHasData=true; }
+          if(!isNaN(v)){ sum+=v; qtd++; if(v>topo) topo=v; rowHasData=true; }
         }
-        return sum;
+        return ehPct ? (qtd?sum/qtd*(topo<=1?100:1):0) : sum;
       });
       monthTotals.forEach(function(v){rowTotal+=v;});
+      if(ehPct){ var _cd=monthTotals.filter(function(v){return v>0;}).length; rowTotal=_cd?rowTotal/_cd:0; }
 
       cells = monthTotals.map(function(v, mi){
         var hasVal = v > 0;
         var meta   = allData[mi][grdMetaId(dim,si,ind)];
         var metaN  = meta!==undefined ? parseFloat(meta) : (sec.meta_default!==null?sec.meta_default:null);
         var bg=''; var fw='400'; var clr='var(--txt)';
-        if(hasVal && metaN!==null && !isNaN(metaN)){
+        if(hasVal && metaN!==null && !isNaN(metaN) && (ehPct || !secPct)){
           if(sec.tipo==='ocorrencia'){ bg=v<=metaN?'#f0fdf4':'#fef2f2'; clr=v<=metaN?'#166534':'#991b1b'; fw='700'; }
           else if(sec.tipo==='percentual'||sec.tipo==='checklist'){ bg=v>=metaN?'#f0fdf4':v>=metaN*.9?'#fffbeb':'#fef2f2'; clr=v>=metaN?'#166534':v>=metaN*.9?'#92400e':'#991b1b'; fw='700'; }
           else if(sec.tipo==='volume' && v>0){ bg='#eff6ff'; clr='#1e40af'; fw='700'; }
         }
-        return '<td style="padding:5px 6px;text-align:center;border-bottom:1px solid var(--gb);border-right:1px solid var(--gb);background:'+bg+';color:'+clr+';font-weight:'+fw+';font-size:11px">'+(hasVal?v.toFixed(0):'<span style="color:#d1d5db">—</span>')+'</td>';
+        return '<td style="padding:5px 6px;text-align:center;border-bottom:1px solid var(--gb);border-right:1px solid var(--gb);background:'+bg+';color:'+clr+';font-weight:'+fw+';font-size:11px">'+(hasVal?N(v,0)+(ehPct?'%':''):'<span style="color:#d1d5db">—</span>')+'</td>';
       }).join('');
 
       html += '<tr>';
       html += '<td style="padding:6px 12px;font-size:11.5px;font-weight:600;color:var(--txt);border-bottom:1px solid var(--gb);white-space:nowrap">'+ind+'</td>';
       html += cells;
-      html += '<td style="padding:6px 10px;text-align:center;font-weight:800;font-size:12px;color:'+(rowTotal>0?cfg.color:'#d1d5db')+';border-bottom:1px solid var(--gb);background:#f0fdf4">'+(rowTotal>0?rowTotal.toFixed(0):'—')+'</td>';
+      html += '<td style="padding:6px 10px;text-align:center;font-weight:800;font-size:12px;color:'+(rowTotal>0?cfg.color:'#d1d5db')+';border-bottom:1px solid var(--gb);background:#f0fdf4">'+(rowTotal>0?N(rowTotal,0)+(ehPct?'%':''):'—')+'</td>';
       html += '</tr>';
     });
 
+    if(secPct) return;
     // Linha de total da section por mês
     var secTotals = allData.map(function(data){
       var sum=0;
@@ -23328,9 +23339,9 @@ function grdDashRenderTable(dim, cfg, allData){
     html += '<tr style="background:var(--gg)">';
     html += '<td style="padding:7px 12px;font-size:11px;font-weight:800;color:var(--gd);text-transform:uppercase;letter-spacing:.3px;border-bottom:2px solid var(--gb)">TOTAL DO MÊS</td>';
     secTotals.forEach(function(v){
-      html += '<td style="padding:7px 6px;text-align:center;font-size:12px;font-weight:800;color:var(--gd);border-bottom:2px solid var(--gb);border-right:1px solid var(--gb)">'+(v>0?v.toFixed(0):'<span style="color:#d1d5db">—</span>')+'</td>';
+      html += '<td style="padding:7px 6px;text-align:center;font-size:12px;font-weight:800;color:var(--gd);border-bottom:2px solid var(--gb);border-right:1px solid var(--gb)">'+(v>0?N(v,0):'<span style="color:#d1d5db">—</span>')+'</td>';
     });
-    html += '<td style="padding:7px 10px;text-align:center;font-size:13px;font-weight:800;color:#fff;background:'+cfg.color+';border-bottom:2px solid var(--gb)">'+(grandTotal>0?grandTotal.toFixed(0):'—')+'</td>';
+    html += '<td style="padding:7px 10px;text-align:center;font-size:13px;font-weight:800;color:#fff;background:'+cfg.color+';border-bottom:2px solid var(--gb)">'+(grandTotal>0?N(grandTotal,0):'—')+'</td>';
     html += '</tr>';
     // Spacer
     html += '<tr style="height:8px"><td colspan="14" style="background:var(--gbg)"></td></tr>';
@@ -25245,11 +25256,11 @@ function diariaRenderCatTable(tipo){
   diariaLoad();
   // Usa exclusivamente as categorias presentes em DB_DIARIA (lançamentos reais) —
   // remove a dependência do antigo DIARIA_SEED (dados de exemplo).
-  var catsPermitidas=tipo==='pet'?['PET']:tipo==='aqua'?DIARIA_AQUA_CATS:null;
+  var daOp=function(r){ return tipo==='all' || ((r.op||dlOperacaoMotorista(r.nome))==='PET'?'pet':'aqua')===tipo; }; // (24/12) mesma regra do gráfico
   var cats=[];
   DB_DIARIA.forEach(function(r){
     if(!r.cat || cats.indexOf(r.cat)>=0) return;
-    if(catsPermitidas && catsPermitidas.indexOf(r.cat)<0) return;
+    if(!daOp(r)) return;
     cats.push(r.cat);
   });
   var html='<thead><tr style="background:var(--bg-chip)">';
@@ -25260,7 +25271,7 @@ function diariaRenderCatTable(tipo){
   var grandMonthly=[0,0,0,0,0,0,0,0,0,0,0,0];
   var catData=cats.map(function(cat){
     var monthly=[0,0,0,0,0,0,0,0,0,0,0,0];
-    DB_DIARIA.filter(function(r){return r.cat===cat;}).forEach(function(r){var mi=(parseInt(r.mes)||1)-1;if(mi>=0&&mi<12)monthly[mi]+=(r.total_viagem||0);});
+    DB_DIARIA.filter(function(r){return r.cat===cat&&daOp(r);}).forEach(function(r){var mi=(parseInt(r.mes)||1)-1;if(mi>=0&&mi<12)monthly[mi]+=(r.total_viagem||0);});
     return{cat:cat,monthly:monthly,total:monthly.reduce(function(a,b){return a+b;},0)};
   });
   catData.sort(function(a,b){return b.total-a.total;});
@@ -29725,7 +29736,7 @@ function abastPopFiltros(){
   function setOpts(id, opts, def){
     var el=document.getElementById(id); if(!el) return;
     var cur=el.value;
-    el.innerHTML=def+opts.map(function(o){return '<option value="'+o+'"'+(o===cur?' selected':'')+'>'+o+'</option>';}).join('');
+    el.innerHTML=def+opts.map(function(o){return '<option value="'+o+'"'+(String(o)===cur?' selected':'')+'>'+o+'</option>';}).join('');
   }
   setOpts('abast-f-ano', anos, '<option value="">Todos os anos</option>');
   var catOpts = '<option value="">Todas categorias</option>'+cats.map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join('');
@@ -32764,8 +32775,8 @@ function abastRenderDash(){
 
   // Custo/L interno vs externo por mês
   abastDestroyChart('custo');
-  var custoMes={};
-  diesel.forEach(function(r){
+  var custoMes={}; // (24/12) evolução: todos os meses, só com operação e categoria
+  abastFilter({op:op||undefined, cat:cat||undefined}).filter(function(r){return r.mercadoria && r.mercadoria.indexOf('Diesel')>=0;}).forEach(function(r){
     var k=r.ano+'-'+String(r.mes).padStart(2,'0');
     if(!custoMes[k]) custoMes[k]={lI:0,vI:0,lE:0,vE:0,lbl:meses[r.mes]+'/'+(String(r.ano).slice(2))};
     if(r.tipo==='Interno'){custoMes[k].lI+=r.qtd;custoMes[k].vI+=r.vTot;}
@@ -32841,7 +32852,11 @@ function abastRenderPostoLinha(){
         return '<option value="'+p[0].replace(/"/g,'&quot;')+'">'+p[0]+' ('+vol+')</option>';
       }).join('');
     // Padrão: os 5 principais postos por volume, pra já vir com uma comparação útil
-    Array.from(selPostos.options).slice(1,6).forEach(function(o){ o.selected = true; });
+    // (24/12) os 5 maiores dos últimos 6 meses (antes vinha posto sem movimento no período)
+    var _h=new Date(), _de=new Date(_h.getFullYear(),_h.getMonth()-5,1), _r={};
+    todosExternos.forEach(function(r){ if(new Date(r.ano,r.mes-1,1)>=_de) _r[r.posto]=(_r[r.posto]||0)+r.qtd; });
+    var _top=Object.keys(_r).sort(function(a,b){ return _r[b]-_r[a]; }).slice(0,5);
+    Array.from(selPostos.options).forEach(function(o){ if(_top.indexOf(o.value)>=0) o.selected = true; });
   }
 
   // Monta a lista de meses do período selecionado
@@ -32948,8 +32963,8 @@ function abastRenderPostoLinha(){
         + valores.map(function(v){ return '<td style="padding:6px 10px;text-align:right;white-space:nowrap">'+(v>0?formatador(v):'—')+'</td>'; }).join('')
       +'</tr>';
     }
-    var fmtCusto = function(v){ return 'R$'+v.toFixed(2); };
-    var fmtLitros = function(v){ return v>=1000?(v/1000).toFixed(1)+'kL':v.toFixed(0)+'L'; };
+    var fmtCusto = function(v){ return N(v,2); };
+    var fmtLitros = function(v){ return N(v,0); };
     var linhasCusto = datasets.map(function(ds){
       var vals = ds._detalhe.map(function(d){ return d.litros>0 ? d.valor/d.litros : 0; });
       return linhaPivot(ds.label, vals, fmtCusto);
@@ -32960,7 +32975,7 @@ function abastRenderPostoLinha(){
     }).join('');
     tabEl.innerHTML =
       '<thead><tr style="background:var(--bg-chip);color:var(--brand-dark)">'
-        +'<th style="padding:7px 10px;text-align:left;font-size:10px;text-transform:uppercase;position:sticky;left:0;background:var(--bg-chip)">Custo Médio/L</th>'
+        +'<th style="padding:7px 10px;text-align:left;font-size:10px;text-transform:uppercase;position:sticky;left:0;background:var(--bg-chip)">Preço médio (R$/L)</th>'
         + thMeses
       +'</tr></thead><tbody>'+ linhasCusto +'</tbody>'
       +'<thead><tr style="background:var(--bg-chip);color:var(--brand-dark)"><td colspan="'+(labels.length+1)+'" style="height:6px;border:none"></td></tr>'
@@ -33626,8 +33641,10 @@ var EXEC = {
   semdown:function(v,ok,warn){return v<=ok?'#065f46':v<=warn?'#92400e':'#991b1b';},
   getMeses:function(){
     var s=typeof DB!=='undefined'?DB:(typeof SEED!=='undefined'?SEED:[]);
-    return[...new Set(s.map(function(r){return r.mes;}).filter(Boolean))].sort();
+    return[...new Set(s.filter(function(r){return !r._excluida;}).map(EXEC.mesDe).filter(Boolean))].sort(function(a,b){return (a.slice(3)+a.slice(0,2)).localeCompare(b.slice(3)+b.slice(0,2));});
   },
+  // (24/12) mês pela data de carregamento: os lançamentos novos não têm o campo "mes", e o painel parava em agosto
+  mesDe:function(r){ return r.dt_carg ? r.dt_carg.slice(5,7)+'/'+r.dt_carg.slice(0,4) : (r.mes||''); },
   getUF:function(r){
     var u=r.destino_uf||'';
     if(!u){var m=(r.destino||'').match(/-\s*([A-Z]{2})\s*$/);if(m)u=m[1];}
@@ -33648,9 +33665,10 @@ var EXEC = {
   calcPeriodo:function(mes){
     var seed=typeof DB!=='undefined'?DB:(typeof SEED!=='undefined'?SEED:[]);
     var ft=typeof DB_FT!=='undefined'?DB_FT:(typeof SEED_FT!=='undefined'?SEED_FT:[]);
-    var abast=typeof _ABAST_SEED_DATA!=='undefined'?_ABAST_SEED_DATA.r:[];
+    if(typeof abastLoadDb==='function') abastLoadDb();
+    var abast=(typeof DB_ABAST!=='undefined'&&DB_ABAST.length)?abastFilter({}):(typeof _ABAST_SEED_DATA!=='undefined'?_ABAST_SEED_DATA.r:[]); // (24/12) base viva
     var SILOS=['Bitruck Silo','Carreta Silo'];
-    var s=seed.filter(function(r){return !mes||r.mes===mes;});
+    var s=seed.filter(function(r){return !r._excluida&&(!mes||EXEC.mesDe(r)===mes);});
     var f=ft.filter(function(r){
       if(!mes)return true;
       var an=mes.split('/')[1];return(r.mes||'')===(mes.split('/')[0]+'/'+an);
@@ -33809,7 +33827,7 @@ var EXEC = {
     EXEC.narrativa(d, dAnt)+
 
     // ── BLOCO 1: 3 CARDS DE RECEITA (hierarquia clara) ───────────
-    EXEC.secLbl('1 · Receita do setor · '+d.mes_label+(mesAnt?' — comparativo com '+mesAnt:''))+
+    EXEC.secLbl('1 · Receita do setor · '+d.mes_label+(mesAnt?' — comparativo com '+mesAnt+(mes&&typeof ctrlEmAndamento==='function'&&ctrlEmAndamento(ms.slice(3),+ms.slice(0,2)-1)?' (mês inteiro)':''):''))+
     '<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px;margin-bottom:10px">'+
       // Card principal — maior destaque visual
       EXEC.kpiPrincipal('Receita total do setor', EXEC.Rk(d.rt), 'Frota própria + frete terceirizado', dAnt.rt, d.rt)+
@@ -33828,7 +33846,7 @@ var EXEC = {
           '<span>Volume: <b style="color:#024f2b">'+EXEC.N(d.tp,0)+'t</b></span>'+
           '<span>R$/ton: <b style="color:#024f2b">'+EXEC.R(d.rton)+'</b></span>'+
           '<span>Ticket: <b style="color:#024f2b">'+EXEC.R(d.n_s?d.rp/d.n_s:0)+'</b></span>'+
-          (dAnt.rton>0?'<span style="color:'+(d.rton>=dAnt.rton?'#065f46':'#991b1b')+'">'+(d.rton>=dAnt.rton?'▲':'▼')+' R$/ton '+(((d.rton-dAnt.rton)/dAnt.rton)*100).toFixed(1)+'% vs ant.</span>':'')+
+          (dAnt.rton>0?'<span style="color:'+(d.rton>=dAnt.rton?'#065f46':'#991b1b')+'">'+(d.rton>=dAnt.rton?'▲':'▼')+' R$/ton '+N(((d.rton-dAnt.rton)/dAnt.rton)*100,1)+'% vs. mês anterior</span>':'')+
         '</div>'+
       '</div>'+
       // KPIs 2x2 com semáforo — foco nos que mudam decisão
@@ -33844,7 +33862,7 @@ var EXEC = {
     '</div>'+
 
     // ── CONTEXTO INTEGRADO: Diárias + Manutenção ────────────
-    +(d.diarTotal||d.manutAbertos ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">'+
+    (d.diarTotal||d.manutAbertos ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">'+
       (d.diarTotal>0 ? EXEC.kpiCard('Diárias no período',ST.N(d.diarTotal,1)+' diárias',d.diarN+' registros · alimentado via Lançamentos','#0369a1',null) : '')+
       (d.manutAbertos>0 ? EXEC.kpiCard('OS em aberto',d.manutAbertos+' ordem(s)',d.manutCusto>0?'Custo provisionado: '+EXEC.Rk(d.manutCusto):'Via módulo Manutenção','#b45309',null) : '')+
     '</div>' : '')+
@@ -33865,7 +33883,7 @@ var EXEC = {
     EXEC.renderUF(d.ufRank, ms, mesAnt, mesAA)+
 
     '<div style="margin-top:12px;padding:8px 12px;background:#f9fafb;border-radius:8px;border:0.5px solid #e5e7eb;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:10px;color:#888">'+
-      '<span>Fonte: SEED, SEED_FT, FROTA_SEED, _ABAST_SEED_DATA · Raguife</span>'+
+      '<span>Fonte: lançamentos da plataforma</span>'+
       '<span>'+new Date().toLocaleString('pt-BR')+'</span>'+
     '</div>';
   },
@@ -33927,7 +33945,7 @@ var EXEC = {
           '<div style="height:100%;width:'+Math.min(pct,100).toFixed(1)+'%;background:'+cor+';border-radius:2px"></div>'+
         '</div>'+
         '<span style="font-size:11px;font-weight:700;color:#024f2b;min-width:52px;text-align:right">'+EXEC.Rk(val)+'</span>'+
-        '<span style="font-size:10px;color:#888;min-width:32px;text-align:right">'+pct.toFixed(1)+'%</span>'+
+        '<span style="font-size:10px;color:#888;min-width:32px;text-align:right">'+N(pct,1)+'%</span>'+
         dStr+
       '</div>'+
     '</div>';
@@ -33963,7 +33981,7 @@ var EXEC = {
           (pct<=12?'<span style="position:absolute;left:'+(pct+1)+'%;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:'+cor+'">'+pct.toFixed(0)+'%</span>':'')+
         '</div>'+
         '<div style="min-width:90px;text-align:right">'+
-          (delta!==null?'<span style="font-size:10px;font-weight:600;color:'+(delta>=0?'#065f46':'#991b1b')+'">'+(delta>=0?'▲':'▼')+Math.abs(delta).toFixed(1)+'pp</span>':'<span style="font-size:10px;color:#aaa">—</span>')+
+          (delta!==null?'<span style="font-size:10px;font-weight:600;color:'+(delta>=0?'#065f46':'#991b1b')+'">'+(delta>=0?'▲':'▼')+N(Math.abs(delta),1)+' p.p.</span>':'<span style="font-size:10px;color:#aaa">—</span>')+
         '</div>'+
         '<div style="min-width:70px;text-align:right">'+
           (oport>0?'<span style="font-size:10px;color:#065f46;font-weight:600">+'+EXEC.Rk(oport)+'</span>':'<span style="font-size:10px;color:#aaa">—</span>')+
@@ -34016,9 +34034,9 @@ var EXEC = {
           '<div style="flex:1;height:4px;background:#f3f4f6;border-radius:2px;overflow:hidden">'+
             '<div style="height:100%;width:'+w.toFixed(1)+'%;background:#024f2b;border-radius:2px"></div>'+
           '</div>'+
-          '<span style="font-size:11px;font-weight:700;color:#024f2b;min-width:64px;text-align:right">R$'+pl.toFixed(4)+'/L</span>'+
+          '<span style="font-size:11px;font-weight:700;color:#024f2b;min-width:64px;text-align:right">R$ '+N(pl,2)+'/L</span>'+
           '<span style="font-size:10px;min-width:50px;text-align:right;color:'+(Math.abs(diff)<0.01?'#888':diff>0?'#b45309':'#065f46')+'">'+
-            (Math.abs(diff)<0.01?'—':(diff>0?'+':'')+diff.toFixed(4))+
+            (Math.abs(diff)<0.01?'—':(diff>0?'+':'')+N(diff,2))+
           '</span>'+
         '</div>'+
         '<div style="font-size:10px;color:#aaa;padding-left:94px">'+EXEC.N(ct.dq,0)+'L diesel'+
@@ -34031,7 +34049,7 @@ var EXEC = {
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">'+
         '<div style="background:#fef9f0;border-radius:7px;padding:8px 10px">'+
           '<div style="font-size:10px;color:#b45309">Diesel (média geral)</div>'+
-          '<div style="font-size:17px;font-weight:700;color:#024f2b">R$'+plG.toFixed(4)+'/L</div>'+
+          '<div style="font-size:17px;font-weight:700;color:#024f2b">R$ '+N(plG,2)+'/L</div>'+
           '<div style="font-size:10px;color:#888">'+EXEC.N(d.dQtd,0)+'L · '+EXEC.Rk(d.dVal)+'</div>'+
         '</div>'+
         '<div style="background:#f8faf8;border-radius:7px;padding:8px 10px">'+
@@ -34107,8 +34125,8 @@ var EXEC = {
       var ton_c=ufComp[uf]||0;
       var delta=ton_c>0?(ton-ton_c)/ton_c*100:null;
       var dStr=delta===null?'<span style="color:#aaa;font-size:10px">sem ref.</span>':
-        delta>=0?'<span style="color:#065f46;font-size:10px;font-weight:600">▲'+delta.toFixed(1)+'%</span>':
-        '<span style="color:#991b1b;font-size:10px;font-weight:600">▼'+Math.abs(delta).toFixed(1)+'%</span>';
+        delta>=0?'<span style="color:#065f46;font-size:10px;font-weight:600">▲'+N(delta,1)+'%</span>':
+        '<span style="color:#991b1b;font-size:10px;font-weight:600">▼'+N(Math.abs(delta),1)+'%</span>';
       var w=maxTon?ton/maxTon*100:0;
       return'<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:0.5px solid #f5f5f5">'+
         '<span style="font-size:12px;font-weight:700;color:#024f2b;min-width:26px">'+uf+'</span>'+
@@ -34135,7 +34153,7 @@ var EXEC = {
 
   _calcUFMap:function(mes){
     var seed=typeof DB!=='undefined'?DB:(typeof SEED!=='undefined'?SEED:[]);
-    var s=seed.filter(function(r){return !mes||r.mes===mes;});
+    var s=seed.filter(function(r){return !r._excluida&&(!mes||EXEC.mesDe(r)===mes);});
     var m={};
     s.forEach(function(r){var u=EXEC.getUF(r);if(!m[u])m[u]=0;m[u]+=(r.peso_ent||0)/1000;});
     return m;
@@ -36040,7 +36058,7 @@ function abastRenderHistorico(){
 
   // Quando categoria selecionada, filtra apenas essa; senão exclui SEM CAT do gráfico
   var dieselGraf = cat
-    ? diesel.filter(function(r){return categoriaNormalizada(r.categoria)===cat;})
+    ? diesel.filter(function(r){return categoriaNormalizada(r.categoria)===categoriaNormalizada(cat);})
     : diesel.filter(function(r){return r.categoria&&r.categoria!=='SEM CAT';});
 
   var mesesComDados = abastGetMesesComDados();
@@ -36060,7 +36078,7 @@ function abastRenderHistorico(){
     var datasets = topCats.map(function(c){
       var cor = catColors[c]||'#6b7280';
       var pontos = mesesComDados.map(function(m){
-        var recs = dieselGraf.filter(function(r){ return r.mes===m.mes && r.ano===m.ano && categoriaNormalizada(r.categoria)===c; });
+        var recs = dieselGraf.filter(function(r){ return r.mes===m.mes && r.ano===m.ano && categoriaNormalizada(r.categoria)===categoriaNormalizada(c); });
         var totL = recs.reduce(function(a,r){return a+r.qtd;},0);
         var totV = recs.reduce(function(a,r){return a+r.vTot;},0);
         return totL>0 ? +(totV/totL).toFixed(4) : null;
@@ -40753,7 +40771,8 @@ function frotaDashInit(){
     // Mês vigente como padrão (antes ficava fixo em "Maio" independente da data de hoje)
     var _mesEl=document.getElementById('frota-dash-mes');
     if(_mesEl && !_mesEl.dataset.filled){
-      _mesEl.value = String(new Date().getMonth()+1);
+      var _mk=new Date().getMonth()+1; while(_mk>1 && perfKmMensalMesTotal(_anoSel,_mk,null)==null) _mk--; // (24/12) último mês com km importado
+      _mesEl.value = String(_mk);
       _mesEl.dataset.filled='1';
     }
   }
@@ -44679,6 +44698,548 @@ function kmFecharMes(ano, mes, linhas, opts){
   try{ if(typeof frotaDashInit==='function') frotaDashInit._cache=null; }catch(e){}
   r.gravado=true; return r;
 }
+</script>
+<style>
+/* (24/12) PADRÃO EXECUTIVO — mesma linguagem da Controladoria › Manutenção de Frota */
+.rg-head,[style*="#7c2d12,#c2410c"]{background:linear-gradient(135deg,var(--gd),#035c33)!important;border-radius:12px!important;padding:14px 20px!important;border:none!important}
+.rg-head>div:first-child,.rg-head>div:first-child *{color:#fff!important}
+.rg-head [id$="-sub"],.rg-head .rg-sub{color:rgba(255,255,255,.75)!important}
+.rg-head select,.rg-head input{background:#fff!important;color:var(--gd)!important;border:none!important}
+.rg-head label,.rg-head span{color:rgba(255,255,255,.85)!important}
+[style*="#7c2d12,#c2410c"] select,#cx-sbtn-dash,#cx-sbtn-lanc{accent-color:var(--gd)}[style*="#7c2d12,#c2410c"] select,[style*="#7c2d12,#c2410c"] button[style*="rgb(194, 65, 12)"],[style*="#7c2d12,#c2410c"] button[style*="color:#c2410c"]{color:var(--gd)!important}
+#toggle-cat-op button[style*="rgb(3, 105, 161)"],#toggle-cat-op button[style*="background:#0369a1"],#toggle-cat-custo button[style*="rgb(3, 105, 161)"],#toggle-cat-custo button[style*="background:#0369a1"]{background:var(--gd)!important;border-color:var(--gd)!important;color:#fff!important}
+.rg-head .btn-sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
+.rg-cards{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(185px,1fr))!important;gap:12px!important}
+.rg-cards .mof-kpi{min-width:0}
+.rg-cards .mof-kv{margin:4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rg-cards .rg-uma{grid-template-columns:1fr}
+.rg-cards .ctrl-cmp>div{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rg-cards .rg-clk{cursor:pointer}
+.rg-ntr{color:var(--txm)}.ctrl-tot .rg-ntr{color:#fff}
+.rg-pilha{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rg-pilha .mof-kpi{flex:1;padding:9px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);column-gap:10px;align-items:center}
+.rg-pilha .mof-kv{margin:2px 0 0;grid-column:1}.rg-pilha .mof-kl{grid-column:1;margin:0}.rg-pilha .ctrl-cmp{grid-column:2;grid-row:1/3;font-size:12px}.rg-pilha .ctrl-cmp>div{white-space:normal}
+#modpanel-frete-frota #kpi-grid.rg-tres{grid-template-columns:1.25fr 1fr 1fr}
+@media(max-width:1000px){#modpanel-frete-frota #kpi-grid.rg-tres{grid-template-columns:1fr}}
+.rg-nota{font-size:11.5px;color:var(--txm);background:#fff;border:1px solid var(--gb);border-radius:10px;padding:9px 14px;display:flex;flex-wrap:wrap;gap:4px 18px}
+.rg-nota b{color:var(--txt)}.rg-nota a{color:var(--gd);font-weight:700;cursor:pointer;text-decoration:underline}
+.rg-nota .rg-av{color:#92400e}
+.rg-svg text{text-anchor:middle}.rg-svg .t{fill:#777}.rg-svg .dia{cursor:pointer}.rg-svg .dia:hover .fundo{fill:#f3f5f2}.rg-svg .fundo{fill:transparent}.rg-svg .on .fundo{fill:#e8f0d4}
+.rg-svg .vi{fill:#024f2b}.rg-svg .ve{fill:#8a6d12}.rg-svg .vi,.rg-svg .ve{font-weight:700;stroke:#fff;stroke-width:4px;paint-order:stroke}
+/* cartões antigos no mesmo desenho */
+#tab-dashboard .kpi-card,[id^="modpanel-"] .kpi-card,#tab-frete .kpi-card,#tab-jornada .kpi-card,#tab-abastecimento .kpi-card{border-top:1px solid var(--gb)!important;border-left:4px solid var(--gd)!important;padding:12px 14px!important;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+#tab-dashboard .kpi-card::before,[id^="modpanel-"] .kpi-card::before,#tab-frete .kpi-card::before,#tab-jornada .kpi-card::before{display:none}
+#tab-dashboard .kpi-card:hover,[id^="modpanel-"] .kpi-card:hover{transform:none}
+#tab-dashboard .kpi-icon-wrap,[id^="modpanel-"] .kpi-icon-wrap,#tab-frete .kpi-icon-wrap,#tab-jornada .kpi-icon-wrap{display:none}
+#tab-dashboard .kpi-val,[id^="modpanel-"] .kpi-val,#tab-frete .kpi-val,#tab-jornada .kpi-val{font-size:20px!important;color:var(--txt)!important;line-height:1.15;letter-spacing:0}
+#ft-sav-kpis>:nth-child(2),#ft-sav-kpis>:nth-child(4){display:none}
+#mnt-tendencia{display:none}
+#mnt-panel-leve [style*="#0f766e"][style*="gradient"]{background:linear-gradient(135deg,var(--gd),#035c33)!important}
+#mnt-panel-leve button[style*="#0f766e"],#mnt-panel-leve button[style*="rgb(15, 118, 110)"]{color:var(--gd)!important}
+#mnt-leve-kpis>div{border-top:1px solid var(--gb)!important;border-left:4px solid var(--gd)!important;border-radius:10px!important}#mnt-leve-kpis>div [style*="font-weight:800"]{color:var(--txt)!important}
+#abplt-cards{display:none!important}
+#fin-d-kpis,#fin-d-produtividade,#ri-kpis{margin-bottom:14px}#ri-kpis{margin-top:14px}#fin-panel-dashboard .rg-head,#fin-panel-retorno .rec-panel{margin-bottom:14px}
+/* painéis fora da aba (Pessoas, Frota, Caixa, Executivo): sem o vazio no topo */
+.content:has(> [id^="modpanel-"][style*="display: flex"])>#tab-dashboard{display:none}
+.rg-cv{position:relative;width:100%}
+.rg-cv>canvas{max-height:none!important}
+@media(max-width:1100px){[style*="grid-template-columns:1fr 1fr"]:has(canvas){grid-template-columns:1fr!important}}
+</style>
+<script>
+// ════════════════════════════════════════════════════════════════
+// (24/12) PADRÃO EXECUTIVO DOS DASHBOARDS
+// Mesma linguagem da Controladoria › Manutenção de Frota: cartão com comparação, valor escrito no
+// gráfico, sem eixo nem grade sobrando. Só leitura: nada aqui grava dados.
+// 1) RG_LABELS: rótulos com controle de sobreposição, aplicados a todo gráfico Chart.js.
+// 2) Cartões de cada dashboard (rodam depois do renderizador original, que segue dono dos cálculos).
+// 3) Abastecimento › Diário.
+// ════════════════════════════════════════════════════════════════
+var RG_MES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+function rgEl(id){ return document.getElementById(id); }
+function rgV(id){ return (rgEl(id)||{}).value||''; }
+function rgN(v,c){ return (+v||0).toLocaleString('pt-BR',{minimumFractionDigits:c||0,maximumFractionDigits:c||0}); }
+function rgRS(v,c){ return v==null||!isFinite(v)?'–':(v<0?'-':'')+'R$ '+rgN(Math.abs(v),c); }
+function rgCurto(v){ var a=Math.abs(v), s=v<0?'-':''; return s+(a>=1e6?rgN(a/1e6,2)+' mi':a>=1e4?rgN(a/1e3)+' mil':a>=1e3?rgN(a/1e3,1)+' mil':rgN(a, a && a<10?1:0)); }
+function rgSoma(l,f){ return l.reduce(function(a,x){ return a+(+f(x)||0); },0); }
+function rgEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function rgIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function rgMais(iso,n){ var p=iso.split('-'); return rgIso(new Date(+p[0],+p[1]-1,+p[2]+n)); }
+function rgBr(iso,ano){ var p=String(iso).split('-'); return p[2]+'/'+p[1]+(ano?'/'+p[0]:''); }
+function rgMesAnt(ano,mes){ return mes>1?{ano:+ano,mes:mes-1}:{ano:ano-1,mes:12}; }
+
+// Variação de a sobre b. bom: 'menos' (custo), 'mais' (receita) ou '' (neutro). tipo 'pp' = diferença em pontos.
+function rgVar(a,b,bom,tipo){
+  if(a==null||b==null||!isFinite(a)||!isFinite(b)||(!tipo&&!(b>0))) return '<span class="ctrl-nd">–</span>';
+  var x=tipo?a-b:(a/b-1)*100, t=rgN(Math.abs(x),1); if(t==='0,0') return '<span class="ctrl-nd">igual</span>';
+  var cls=!bom?'rg-ntr':((x>0)===(bom==='mais')?'ctrl-dn':'ctrl-up');
+  return '<span class="'+cls+'">'+(x>0?'▲ ':'▼ ')+t+(tipo?' p.p.':'%')+'</span>';
+}
+function rgTxt(s){ return '<span class="rg-ntr">'+s+'</span>'; }
+// cards: {l:rótulo, v:valor, c:[[legenda, html],…], clk:'js'}
+function rgCards(el, cards){
+  if(typeof el==='string') el=rgEl(el); if(!el) return;
+  el.className='rg-cards'; el.removeAttribute('style');
+  el.innerHTML=cards.filter(Boolean).map(function(k,i){
+    var c=(k.c||[]).filter(Boolean);
+    return '<div class="mof-kpi'+(i||k.st?'':' ctrl-tot')+(k.clk?' rg-clk':'')+'"'+(k.clk?' onclick="'+k.clk+'"':'')+' title="'+rgEsc(k.tt||'')+'"><div class="mof-kl">'+k.l+'</div><div class="mof-kv">'+k.v+'</div>'
+      +'<div class="ctrl-cmp'+(c.length<2?' rg-uma':'')+'">'+c.map(function(x){ return '<div><small>'+x[0]+'</small>'+x[1]+'</div>'; }).join('')+'</div></div>';
+  }).join('');
+}
+function rgNota(depois, id, partes){
+  var a=typeof depois==='string'?rgEl(depois):depois; if(!a) return;
+  var n=rgEl(id); partes=partes.filter(Boolean);
+  if(!partes.length){ if(n) n.remove(); return; }
+  if(!n){ n=document.createElement('div'); n.id=id; n.className='rg-nota'; }
+  if(a.nextElementSibling!==n) a.parentNode.insertBefore(n,a.nextSibling);
+  if(/^(fin|ri)/.test(a.id)) n.style.marginBottom='14px';
+  n.innerHTML=partes.map(function(p){ return '<span>'+p+'</span>'; }).join('');
+}
+
+// ── 1) RÓTULOS ─────────────────────────────────────────────────
+// f: formato por gráfico (rs, preco, L, ton, km, pct, n, kml). fs: formato de cada série. sob: série que vira texto
+// embaixo do mês. vs: variação sobre o mês anterior embaixo do mês ('menos'/'mais' diz qual lado é bom).
+var RG_GRAF={
+  'ch-abast-intext':{f:'L',h:250,pct:1,grossa:64}, 'ch-abast-mensal':{f:'L',cor:'#2e7d32',sob:1,sf:'rs',sl:'R$'}, 'ch-abast-postos':{cor:'#2e7d32',fn:function(){ return window._abPostoView==='valor'?'rs':'L'; }}, 'ch-abast-custo':{f:'preco',tira:/Médio/,cores:['#024f2b','#C9A227']},
+  'ch-abast-posto-linha':{f:'preco'}, 'ch-abast-cat-op':{f:'L'}, 'ch-abast-cat-custo':{f:'preco'}, 'ch-abast-ufs':{f:'L',cor:'#2e7d32',forca:1}, 'ch-abast-uf-custo':{f:'preco',cor:'#2e7d32',forca:1}, 'ch-abast-uf-valor':{f:'rs',cor:'#2e7d32',forca:1},
+  'ch-hist-cat-mensal':{f:'preco'}, 'ch-hist-uf-mensal':{f:'preco'},
+  'mnt-ch-evolucao':{f:'rs',vs:'menos',cor:'#2e7d32'}, 'mnt-ch-kmcusto':{f:'preco',un:'R$ por km'}, 'mnt-ch-tipo':{f:'rs',pct:1}, 'mnt-ch-cat':{f:'rs',pct:1}, 'mnt-ch-forns':{f:'rs'},
+  'mnt-leve-ch-evolucao':{f:'rs',vs:'menos',cor:'#2e7d32'}, 'mnt-leve-ch-veic':{f:'rs'}, 'mnt-leve-ch-div':{f:'rs'},
+  'cx-ch-evolucao':{f:'rs',vs:'menos',cor:'#2e7d32'}, 'cx-ch-servico':{f:'rs',pct:1}, 'cx-ch-motorista':{f:'rs'}, 'cx-ch-cliente':{f:'rs'},
+  'fin-ch-evol':{f:'rs',sob:2,sf:'rs',sl:'Lucro',cores:['#2e7d32','#c96a5f'],curto:1}, 'fin-ch-custos':{f:'rs',pct:1,cor:'#2e7d32',forca:1}, 'ri-ch-evol':{f:'rs',sob:1,sf:'ton',sl:'Ton.',cor:'#2e7d32'},
+  'ch-viagens':{soRotulo:/^Total$/,fn:function(){ return (window._evolViagensMode||'qtd')==='qtd'?'n':'pct'; }}, 'ch-ton':{f:'ton',barras:1,cores:['#8fb33a','#024f2b']}, 'ch-cat':{fn:function(){ return window._catMode==='ton'?'ton':'pct'; }}, 'ch-km':{f:'ton',cor:'#2e7d32'}, 'ch-uf':{f:'ton',cor:'#2e7d32'},
+  'ch-ret-evol':{tira:/Tendência/,vs:'mais',cor:'#2e7d32',fn:function(){ return {ton:'ton',rs:'rs'}[window._retEvolMode]||'pct'; }},
+  'ft-chart-sav':{f:'rs',vs:'mais',cor:'#2e7d32'}, 'ft-chart-evolucao':{fn:function(){ return {val:'rs',ton:'ton'}[window._ftEvMode]||'n'; }}, 'ft-chart-top5':{cor:'#2e7d32',fn:function(){ return window._ftTop5Mode==='val'?'rs':'ton'; }},
+  'ft-chart-fat-custo':{sob:'%',sf:'pct',sl:'Impacto',f:'rs',cores:['#2e7d32','#c96a5f'],curto:1}, 'ft-chart-uf':{f:'rs',cor:'#2e7d32'},
+  'ch-perf-evolucao':{f:'km',tira:/Operacionais/}, 'ch-perf-kmdia-evol':{f:'km',tira:/Operacionais/}, 'ch-perf-kmveic-evol':{f:'km',tira:/Operacionais/,cor:'#2e7d32'}, 'ch-perf-rank-kmtotal':{f:'km'}, 'ch-perf-rank-kmmedio':{f:'km'}
+};
+function rgFmt(tipo,v,curto){
+  switch(tipo){
+    case 'rs': return curto?rgCurto(v):rgN(v);
+    case 'preco': return rgN(v,2);
+    case 'pct': return rgN(v,Math.abs(v)%1<.05||Math.abs(v)>=99.95?0:1)+'%';
+    case 'L': case 'km': case 'n': return curto?rgCurto(v):rgN(v);
+    case 'ton': return curto?rgCurto(v):rgN(v,Math.abs(v)<10?1:0);
+  }
+  return null;
+}
+var RG_UN={rs:'R$',preco:'R$ por litro',L:'Litros',ton:'Toneladas',km:'Km'};
+var RG_COR={'#2563eb':'#2e7d32','#1d4ed8':'#2e7d32','#3b82f6':'#2e7d32','#c2410c':'#024f2b','#0369a1':'#2e7d32','#0369a1cc':'#2e7d32'};
+function rgTroca(c,lista){ return typeof c==='string'?(RG_COR[c.toLowerCase()]||(/^rgba\((37, ?99, ?235|59, ?130, ?246|3, ?105, ?161)/.test(c)?'#2e7d32':/^rgba\(217, ?119, ?6, ?\.(75|82)/.test(c)?'#2e7d32':/^rgba\(217, ?119, ?6, ?1\)/.test(c)?'#024f2b':/^#9ca3af$/i.test(c)?(lista?'#8fb58f':'#2e7d32'):c)):Array.isArray(c)?(c.every(function(x){ return x===c[0]; })?rgTroca(c[0]):c.map(function(x){ return rgTroca(x,1); })):c; }
+function rgCanvas(i){ if(typeof i==='string') return rgEl(i); return i&&i.canvas?i.canvas:i; }
+
+function rgPadrao(item,cfg){
+  var cv=rgCanvas(item); if(!cv||!cfg||!cfg.data||!cfg.data.datasets) return;
+  var K=RG_GRAF[cv.id]||{}, o=cfg.options=cfg.options||{}, ds=cfg.data.datasets, tp=function(d){ return d.type||cfg.type; };
+  if(!/^(bar|line)$/.test(cfg.type||'bar')) return;
+  if(K.tira) ds=cfg.data.datasets=ds.filter(function(d){ return !K.tira.test(d.label||''); });
+  var meta={K:K,f:K.fn?K.fn():K.f,sob:null}, si=K.sob==='%'?ds.findIndex(function(d){ return /%/.test(d.label||''); }):K.sob;
+  if(si!=null&&si>=0&&ds[si]){ meta.sob=ds[si].data.slice(); ds=cfg.data.datasets=ds.filter(function(_,i){ return i!==si; }); }
+  if(ds.length>1) ds=cfg.data.datasets=ds.filter(function(d){ return (d.data||[]).some(function(v){ return v; }); }); // série sem nenhum valor não ocupa legenda
+  var deita=o.indexAxis==='y', nb=0;
+  ds.forEach(function(d,i){
+    if(K.barras){ d.type='bar'; d.borderRadius=3; d.borderWidth=0; }
+    if(tp(d)==='bar'){ nb++; var u=Array.isArray(d.backgroundColor)&&!d.backgroundColor.every(function(c){ return c===d.backgroundColor[0]; }); d.backgroundColor=K.cor&&(K.forca||!u)?K.cor:rgTroca(d.backgroundColor); d.borderWidth=0; d.borderRadius=3; if(K.cores&&K.cores[i]) d.backgroundColor=K.cores[i]; d.maxBarThickness=K.grossa||(deita?26:70); }
+    else { d.tension=0; if(K.cores&&K.cores[i]) d.borderColor=d.pointBackgroundColor=K.cores[i]; if(d.pointRadius!==0){ d.pointRadius=3; d.pointBackgroundColor=d.borderColor; } d.backgroundColor=d.borderColor; d.fill=false; d.spanGaps=true; if(K.soRotulo&&K.soRotulo.test(d.label||'')){ d.showLine=false; d.pointRadius=.01; d.borderColor='#1c1c1c'; d.backgroundColor='#1c1c1c'; } }
+  });
+  if(!deita&&nb>1) ds.forEach(function(d){ d.categoryPercentage=.92; d.barPercentage=.94; });
+  meta.pilha=!!((o.scales||{})[deita?'x':'y']||{}).stacked;
+  meta.linhas=ds.filter(function(d){ return tp(d)==='line'&&d.pointRadius!==0; }).length;
+  o.responsive=true; o.maintainAspectRatio=false; o.animation=false;
+  o.plugins=Object.assign({},o.plugins); delete o.plugins.datalabels;
+  var idx=deita?'y':'x', val=deita?'x':'y', S=o.scales=o.scales||{}; S[idx]=S[idx]||{}; S[val]=S[val]||{};
+  var solto=!nb&&meta.linhas>3;   // muitas linhas: nem todo ponto cabe com rótulo, então o eixo fica
+  Object.keys(S).forEach(function(k){
+    var s=S[k]; if(k===idx){ s.grid={display:false}; s.border={display:true,color:'#d8dbd8'}; s.ticks=Object.assign({},s.ticks,{font:{size:11},color:'#666',autoSkip:!deita&&cfg.data.labels&&cfg.data.labels.length>16,maxRotation:0}); return; }
+    s.display=solto; s.grace=deita?0:'10%'; s.title={display:false}; if(solto) s.grid={color:'#eef0ee'};
+  });
+  var n=(cfg.data.labels||[]).length, h=K.h||(deita?Math.max(130,n*Math.min(34,22+nb*10)+24):solto?300:250);
+  meta.solto=solto; meta.baixo=!deita&&(K.vs||meta.sob);
+  o.layout={padding:{top:deita?4:22,bottom:meta.baixo?22:4,right:deita?(K.pct?112:84):solto?46:14,left:deita?0:14}};
+  var leg=ds.filter(function(d){ return d.label; });
+  o.plugins.legend={display:leg.length>1,position:'top',align:'end',labels:{boxWidth:10,boxHeight:10,padding:12,font:{size:11},color:'#555',generateLabels:function(c){ return _rgChart.defaults.plugins.legend.labels.generateLabels(c).map(function(l){ l.lineDash=[]; l.lineWidth=0; return l; }); },filter:function(i){ return !(K.soRotulo&&K.soRotulo.test(i.text||'')); }}};
+  if(!o.plugins.tooltip) o.plugins.tooltip={callbacks:{label:function(c){ var t=rgFmt(meta.f,c.raw); return (c.dataset.label?c.dataset.label+': ':'')+(t==null?c.formattedValue:t); }}};
+  cfg.plugins=(cfg.plugins||[]).filter(function(p){ return p&&p.id!=='datalabels'; }).concat(RG_LABELS); cfg._rg=meta;
+  // canvas dentro de uma caixa só dele, com altura fixa (antes o gráfico era espremido pelo max-height)
+  var p=cv.parentElement; if(!p.classList.contains('rg-cv')){ var w=document.createElement('div'); w.className='rg-cv'; p.insertBefore(w,cv); w.appendChild(cv); p=w; if(w.parentElement.style.height) w.parentElement.style.height='auto'; }
+  p.style.height=h+'px'; cv.style.maxHeight='none';
+}
+
+var RG_LABELS={ id:'rgLabels', afterDatasetsDraw:function(ch){
+  var M=ch.config._config&&ch.config._config._rg||ch.config._rg; if(!M) return;
+  var x=ch.ctx, deita=ch.options.indexAxis==='y', A=ch.chartArea, ds=ch.data.datasets, usados=[], labs=ch.data.labels||[];
+  var passo=(deita?A.bottom-A.top:A.right-A.left)/Math.max(1,labs.length), barras=0, F=function(px){ return '700 '+px+"px Inter,system-ui,sans-serif"; };
+  var pilha=M.pilha||ds.some(function(d,i){ return d.stack&&ch.isDatasetVisible(i); });
+  ds.forEach(function(d,i){ if(ch.isDatasetVisible(i)&&ch.getDatasetMeta(i).type==='bar') barras++; }); if(pilha) barras=1;
+  var bate=function(r){ return usados.some(function(u){ return r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]; }); };
+  var texto=function(d,v,i,curto){
+    var t=rgFmt(M.f,v,curto); if(t!=null) return t;
+    var f=d.datalabels&&d.datalabels.formatter; if(typeof f!=='function'){ var g=ch.options.plugins.datalabels; f=g&&g.formatter; }
+    try{ if(typeof f==='function'){ t=f(v,{dataIndex:i,dataset:d,chart:ch}); if(t!=null&&t!=='') return String(t).replace(/(\d)\.(\d{1,2})(?!\d)/g,'$1,$2'); return ''; } }catch(e){}
+    return curto?rgCurto(v):rgN(v,Math.abs(v)<10&&v%1?1:0);
+  };
+  var escreve=function(t,cx,cy,cor,px,al,dentro){
+    x.font=F(px); x.textAlign=al||'center'; x.textBaseline='middle';
+    if(!dentro){ x.lineWidth=4; x.lineJoin='round'; x.strokeStyle='#fff'; x.strokeText(t,cx,cy); }
+    x.fillStyle=cor; x.fillText(t,cx,cy);
+  };
+  var fins=[];
+  x.save();
+  var ordem=ds.map(function(d,i){ return i; }).filter(function(i){ return ch.isDatasetVisible(i); }).sort(function(a,b){ return (ch.getDatasetMeta(a).type==='bar'?0:1)-(ch.getDatasetMeta(b).type==='bar'?0:1); });
+  ordem.forEach(function(di){
+    var d=ds[di], me=ch.getDatasetMeta(di), bar=me.type==='bar'; if(!bar&&(d.pointRadius===0||/^\d{4}/.test(d.label||''))) return;
+    var tot=M.K.pct?rgSoma(d.data,function(v){ return v; }):0;
+    // um formato só por série: por extenso se couber em todas as colunas, senão abreviado
+    var px=11.5, cabe=deita||!bar||pilha?999:barras>1?passo*.92/barras-5:passo-2, curto=!!M.K.curto; x.font=F(px);
+    var maxW=function(c){ return Math.max.apply(null,d.data.map(function(v,i){ return v==null||!v?0:x.measureText(texto(d,v,i,c)).width; }).concat(0)); };
+    if(!deita&&!curto&&maxW(false)>Math.min(cabe,passo)) curto=true;
+    while(!deita&&bar&&px>9&&maxW(curto)>cabe){ px-=.5; x.font=F(px); }
+    var pts=d.data.map(function(v,i){ return i; }).filter(function(i){ return d.data[i]!=null&&d.data[i]!==0&&isFinite(d.data[i])&&me.data[i]; });
+    if(!bar&&pts.length){ // linha: último, maior e menor têm prioridade quando falta espaço
+      var ult=pts[pts.length-1], mx=pts.reduce(function(a,b){ return d.data[b]>d.data[a]?b:a; }), mn=pts.reduce(function(a,b){ return d.data[b]<d.data[a]?b:a; });
+      pts=M.solto?[ult]:[ult,mx,mn].concat(pts).filter(function(p,i,l){ return l.indexOf(p)===i; });
+    }
+    if(M.solto){ if(pts.length) fins.push([me.data[pts[0]],texto(d,d.data[pts[0]],pts[0],false),d.borderColor]); return; }
+    pts.forEach(function(i){
+      var v=d.data[i], e=me.data[i], t=texto(d,v,i,curto); if(!t) return;
+      if(tot>0) t+=' ('+rgN(v/tot*100)+'%)';
+      var w=x.measureText(t).width, h=px+1, ops=[], cor=bar?'#1c1c1c':(d.borderColor||'#1c1c1c');
+      if(bar&&deita){
+        if(pilha) ops.push([(e.x+e.base)/2,e.y,'center',1,Math.abs(e.x-e.base)>w+6]); else ops.push([e.x+6,e.y,'left',0,true],[e.x-6,e.y,'right',1,Math.abs(e.x-e.base)>w+10]);
+      } else if(bar&&pilha) ops.push([e.x,(e.y+e.base)/2,'center',1,Math.abs(e.y-e.base)>h+3&&e.width>w]);
+      else if(bar) ops.push([e.x,e.y-(v<0?-10:9),'center',0,true],[e.x,e.y-21,'center',0,true]);
+      else { // o rótulo da linha de cima fica em cima e o da de baixo, embaixo: nunca trocam de lado
+        var outros=ds.filter(function(o2,j){ return j!==di&&ch.isDatasetVisible(j)&&ch.getDatasetMeta(j).type==='line'&&o2.pointRadius!==0&&!/^\d{4}/.test(o2.label||'')&&o2.data[i]!=null; }).map(function(o2){ return o2.data[i]; });
+        var acima=outros.some(function(q){ return q>v; }), abaixo=outros.some(function(q){ return q<v; }), cima=[e.x,e.y-12,'center',0,true], baixo=[e.x,e.y+13,'center',0,e.y+20<A.bottom+4];
+        if(!acima) ops.push(cima,[e.x,e.y-24,'center',0,true]); else if(!abaixo) ops.push(baixo,[e.x,e.y+25,'center',0,e.y+32<A.bottom+4]); else ops.push(cima,baixo);
+        if(!outros.length){ var q0=d.data[i-1], q1=d.data[i+1]; ops=(q0!=null||q1!=null)&&(q0==null||q0>v)&&(q1==null||q1>v)?[baixo,cima]:[cima,baixo]; } // no vale o rótulo fica embaixo, fora da linha
+      }
+      for(var k=0;k<ops.length;k++){
+        var o=ops[k]; if(!o[4]) continue;
+        var x0=o[2]==='center'?o[0]-w/2:o[2]==='left'?o[0]:o[0]-w; if(o[2]==='center'&&!o[3]){ var lim=Math.max(2,Math.min(x0,ch.width-w-2)); o[0]+=lim-x0; x0=lim; }
+        var r=[x0-2,o[1]-h/2-1,x0+w+2,o[1]+h/2+1]; if(r[2]>ch.width+1||r[1]<0||bate(r)) continue;
+        usados.push(r); var bg=Array.isArray(d.backgroundColor)?d.backgroundColor[i]:d.backgroundColor;
+        escreve(t,o[0],o[1],o[3]?(rgClaro(bg)?'#1c1c1c':'#fff'):cor,px,o[2],o[3]); break;
+      }
+    });
+  });
+  // muitas linhas: só o valor mais recente de cada uma, na ordem dos valores
+  fins.sort(function(a,b){ return a[0].y-b[0].y; }).reduce(function(ant,f){ var y=Math.max(f[0].y,ant+13); escreve(f[1],f[0].x+8,y,f[2],11.5,'left'); return y; },-99);
+  if(pilha&&!deita&&!ds.some(function(d,i){ return ch.getDatasetMeta(i).type==='line'; })){ // total em cima da coluna empilhada
+    x.font=F(11.5); labs.forEach(function(_,i){ var s=0, y=1e9, X=0; ds.forEach(function(d,j){ if(!ch.isDatasetVisible(j)) return; var v=+d.data[i]||0, e=ch.getDatasetMeta(j).data[i]; if(v&&e){ s+=v; y=Math.min(y,e.y); X=e.x; } }); if(s) escreve(rgFmt(M.f||'n',s),X,y-9,'#1c1c1c',11.5); });
+  }
+  if(M.baixo&&!deita){ // linha de baixo: variação sobre o mês anterior ou a segunda medida
+    var base=ds[0]&&ds[0].data||[], sc=ch.scales.x, y=ch.height-10, pw=passo-4, L=[];
+    labs.forEach(function(_,i){
+      var t='',cor='#777';
+      if(M.sob){ var s=M.sob[i]; if(s==null||!s) return; t=rgFmt(M.K.sf,s,true); cor=s<0?'#c12121':M.K.sl==='Lucro'?'#166534':'#555'; if(M.K.sl==='Lucro'&&s>0) t='+'+t; }
+      else { var a=base[i-1], b=base[i]; if(!b||!a||a<0) return; var z=M.f==='pct'?b-a:(b/a-1)*100; t=(z>0?'▲ ':'▼ ')+rgN(Math.abs(z),1)+(M.f==='pct'?' p.p.':'%'); cor=(z>0)===(M.K.vs==='mais')?'#166534':'#c12121'; }
+      L.push([t,cor,sc.getPixelForValue(i)]);
+    });
+    var pb=11, larg=function(){ x.font=F(pb); return Math.max.apply(null,L.map(function(l){ return x.measureText(l[0]).width; }).concat(0)); }; while(pb>8.5&&larg()>pw) pb-=.5; larg();
+    x.textAlign='center'; x.textBaseline='middle'; L.forEach(function(l){ if(x.measureText(l[0]).width>pw+4) return; x.fillStyle=l[1]; x.fillText(l[0],l[2],y); });
+  }
+  // unidade no canto, já que o eixo saiu
+  var u=M.K.un||RG_UN[M.f]; if(u&&!deita){ var u2=u+(M.sob?' · embaixo: '+M.K.sl.toLowerCase().replace('r$','R$'):''); x.font="500 10.5px Inter,system-ui,sans-serif"; x.textAlign='left'; x.textBaseline='top'; x.fillStyle='#888'; x.fillText(u2,2,2); }
+  x.restore();
+}};
+function rgClaro(c){ // fundo claro pede texto escuro
+  c=String(c||''); var m=c.match(/^#([0-9a-f]{6})/i), r,g_,b; if(m){ r=parseInt(m[1].slice(0,2),16); g_=parseInt(m[1].slice(2,4),16); b=parseInt(m[1].slice(4,6),16); }
+  else { m=c.match(/rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/); if(!m) return true; r=+m[1]; g_=+m[2]; b=+m[3]; }
+  return (r*299+g_*587+b*114)/1000>125;
+}
+(function rgInstala(n){
+  if(typeof Chart==='undefined'){ if(n<100) setTimeout(function(){ rgInstala(n+1); },100); return; }
+  if(window._rgChart) return; window._rgChart=Chart;
+  window.Chart=new Proxy(Chart,{construct:function(C,a){ try{ rgPadrao(a[0],a[1]); }catch(e){ console.warn('[Padrão executivo] gráfico mantido como estava:',e.message); } return new C(a[0],a[1]); }});
+})(0);
+
+// Barras por mês em SVG — o mesmo desenho da Controladoria. bom:'menos'|'mais'
+function rgBarras(vals,bom,dec){
+  var topo=Math.max.apply(null,vals.map(function(v){ return v||0; }))||1, W=1060/12, h='';
+  vals.forEach(function(v,i){
+    var cx=10+(i+.5)*W, y=262-(v||0)/topo*225; h+='<text x="'+cx+'" y="282" class="cm">'+RG_MES[i]+'</text>'; if(!v) return;
+    h+='<rect x="'+(cx-23)+'" y="'+y+'" width="46" height="'+(262-y)+'" rx="3" class="cg"/><text x="'+cx+'" y="'+(y-8)+'" class="cv">'+rgN(v,dec)+'</text>';
+    var a=i?vals[i-1]:0; if(a>0){ var z=(v/a-1)*100; h+='<text x="'+cx+'" y="302" class="ce '+((z>0)===(bom==='mais')?'ctrl-dn':'ctrl-up')+'">'+(z>0?'▲ ':'▼ ')+rgN(Math.abs(z),1)+'%</text>'; }
+  });
+  return '<div class="ctrl-gw"><svg viewBox="0 0 1080 310" role="img" aria-label="Valores por mês"><line x1="10" x2="1070" y1="262" y2="262" stroke="#d8dbd8"/>'+h+'</svg></div><div class="chart-legend"><span class="leg-item">▲▼ sobre o mês anterior</span></div>';
+}
+
+// ── 2) CARTÕES ─────────────────────────────────────────────────
+// Roda depois da função original; um erro aqui nunca derruba a tela.
+function rgApos(nome,fn){
+  var o=window[nome]; if(typeof o!=='function'||o._rg) return;
+  var w=function(){ var r=o.apply(this,arguments); try{ fn.apply(this,arguments); }catch(e){ console.warn('[Padrão executivo] '+nome+':',e.message); } return r; };
+  w._rg=o; Object.keys(o).forEach(function(k){ w[k]=o[k]; }); window[nome]=w;
+}
+function rgDiesel(l){ return l.filter(function(r){ return r.mercadoria&&r.mercadoria.indexOf('Diesel')>=0; }); }
+function rgResumoAbast(l){
+  var i=l.filter(function(r){ return r.tipo==='Interno'; }), e=l.filter(function(r){ return r.tipo!=='Interno'; }), q=function(r){ return r.qtd; }, v=function(r){ return r.vTot; };
+  var s={lI:rgSoma(i,q),vI:rgSoma(i,v),lE:rgSoma(e,q),vE:rgSoma(e,v),n:l.length}; s.l=s.lI+s.lE; s.v=s.vI+s.vE;
+  s.p=s.l>0?s.v/s.l:null; s.pI=s.lI>0?s.vI/s.lI:null; s.pE=s.lE>0?s.vE/s.lE:null; s.d=s.pI!=null&&s.pE!=null?s.pE-s.pI:null; return s;
+}
+function rgUltDia(){ var u=''; (DB_ABAST||[]).forEach(function(r){ if(r.dt>u) u=r.dt; }); return u.slice(0,10); }
+
+function rgAbast(){
+  var mes=+rgV('abast-f-mes'), ano=+rgV('abast-f-ano'), op=rgV('abast-f-op')||undefined, cat=rgV('abast-f-cat')||undefined;
+  var todos=abastFilter({op:op,cat:cat,mes:mes||undefined,ano:ano||undefined}), l=rgDiesel(todos), s=rgResumoAbast(l), kml=abastKmlAcum(l,cat,mes||null,ano||null), ult=rgUltDia();
+  var a=null, ka=null, leg='';
+  if(mes&&ano){
+    var p=rgMesAnt(ano,mes), parc=ult.slice(0,7)===ano+'-'+String(mes).padStart(2,'0'), dia=parc?ult.slice(8,10):'31', la=rgDiesel(abastFilter({op:op,cat:cat,mes:p.mes,ano:p.ano}));
+    a=rgResumoAbast(la.filter(function(r){ return String(r.dt).slice(8,10)<=dia; })); ka=abastKmlAcum(la,cat,p.mes,p.ano); leg='vs. '+RG_MES[p.mes-1].toLowerCase()+(parc?' até dia '+(+dia):'');
+  }
+  var c=function(x,y,b){ return a?[leg,rgVar(x,y,b)]:null; };
+  rgCards('abast-kpis',[
+    {l:'Gasto com diesel',v:rgRS(s.v),c:[c(s.v,a&&a.v,'menos')]},
+    {l:'Litros',v:rgN(s.l),c:[c(s.l,a&&a.l,''),['na bomba interna',rgTxt(s.l?rgN(s.lI/s.l*100,1)+'%':'–')]]},
+    {l:'Preço médio por litro',v:rgRS(s.p,2),c:[c(s.p,a&&a.p,'menos')]},
+    {l:'Externo mais caro em',v:s.d==null?'–':rgRS(s.d,2)+'/L',c:[['interno',rgTxt(rgRS(s.pI,2))],['externo',rgTxt(rgRS(s.pE,2))]]},
+    {l:'Km por litro',v:kml?rgN(kml,2):'–',c:[c(kml,ka,'mais')]}
+  ]);
+  var ar=todos.filter(function(r){ return (r.mercadoria||'').indexOf('Arla')>=0; }), al=todos.filter(function(r){ return r.alerta; }).length;
+  rgNota('abast-kpis','rg-n-abast',['Arla: <b>'+rgN(rgSoma(ar,function(r){ return r.qtd; }))+' L</b> · <b>'+rgRS(rgSoma(ar,function(r){ return r.vTot; }))+'</b>', al?'<b>'+rgN(al)+'</b> abastecimentos com consumo fora do normal · <a onclick="abastTab(\'alertas\')">ver</a>':'']);
+  var leg2=rgEl('abast-intext-leg'); if(leg2) leg2.innerHTML='';
+  window._abLastDExt=l.filter(function(r){ return r.tipo==='Externo'; }); if(window._abPostoView==='valor') abastRenderTopPostos(window._abLastDExt);
+}
+function rgAbastPadrao(){ // abre no mês mais recente (antes abria somando todos os anos)
+  var u=rgUltDia(), a=rgEl('abast-f-ano'), m=rgEl('abast-f-mes'); if(!u||!a||!m||a.dataset.rg) return;
+  abastPopFiltros(); a.dataset.rg='1'; a.value=u.slice(0,4); m.value=String(+u.slice(5,7));
+}
+
+function rgManut(){
+  var ano=rgV('mnt-d-ano'), mes=+rgV('mnt-d-mes'), cat=rgV('mnt-d-cat'), op=rgV('mnt-d-op'), tot=Array(13).fill(0), veic={}, geral=!cat&&!op;
+  MNT_SEED_PLACAS.forEach(function(d){ var f=mntGetInfo(d[0]); if(cat&&f.cat!==cat||op&&f.op!==op) return; var s=0; for(var m=1;m<=12;m++){ tot[m]+=d[m]||0; if(!mes||mes===m) s+=d[m]||0; } if(s>0) veic[d[0]]=s; });
+  if(geral) mntMesesOficiais().forEach(function(m){ tot[m]+=mntAjusteMes(m)||0; });
+  var T=mes?tot[mes]:rgSoma(tot,function(v){ return v; }), pl=Object.keys(veic).sort(function(a,b){ return veic[b]-veic[a]; }), som=rgSoma(pl,function(p){ return veic[p]; });
+  var hoje=new Date(), fech=[]; for(var m=1;m<=12;m++) if(tot[m]>0&&!(+ano===hoje.getFullYear()&&m===hoje.getMonth()+1)) fech.push(m);
+  var u=mes||fech[fech.length-1]||0, ant=u>1?tot[u-1]:null, km=(rgEl('mnt-kmcusto-atual')||{}).textContent||'';
+  var top5=rgSoma(pl.slice(0,5),function(p){ return veic[p]; });
+  rgCards('mnt-dash-kpis',[
+    {l:'Custo de manutenção',v:rgRS(T),clk:"mntOpenModal('total')",c:mes?[['vs. '+(RG_MES[mes-2]||'anterior').toLowerCase(),rgVar(T,ant,'menos')]]:[['média mensal',rgTxt(rgRS(fech.length?rgSoma(fech,function(m){ return tot[m]; })/fech.length:null))],u?[RG_MES[u-1].toLowerCase()+' vs. '+(RG_MES[u-2]||'–').toLowerCase(),rgVar(tot[u],ant,'menos')]:null]},
+    km?{l:'Custo por km',v:rgEsc(km.replace(/\/km/,'').replace(/(\d)\.(\d)/,'$1,$2')),clk:'mntAbrirKmDetalhe()',c:[['por veículo',rgTxt('ver detalhe')]]}:null,
+    {l:'Custo médio por veículo',v:rgRS(pl.length?som/pl.length:null),clk:"mntOpenModal('media')",c:[['veículos com custo',rgTxt(rgN(pl.length))]]},
+    {l:'Veículo mais caro',v:pl[0]||'–',clk:"mntOpenModal('maior')",c:pl[0]?[['custo',rgTxt(rgRS(veic[pl[0]]))],['do total',rgTxt(rgN(veic[pl[0]]/T*100,1)+'%')]]:[]},
+    {l:'5 veículos mais caros',v:rgRS(top5),clk:"mntOpenModal('veiculos')",c:[['do total',rgTxt(T?rgN(top5/T*100,1)+'%':'–')]]}
+  ]);
+  // conferência fornecedor × placa: uma linha, com o detalhe recolhido
+  var r=rgEl('mnt-tipo-recon'); if(r&&r.firstElementChild&&!r.querySelector('details')&&/Não bate/.test(r.textContent)){ var c=r.innerHTML; r.innerHTML='<details class="ctrl-nota" style="margin:0"><summary style="cursor:pointer;color:#92400e;font-weight:700">Os valores por fornecedor não batem com o custo por placa. Ver diferença</summary><div style="margin-top:6px">'+c+'</div></details>'; }
+}
+
+function rgFinResumo(ano,mes,ateDia){
+  var no=function(dt){ return !!dt&&(!ano||dt.slice(0,4)===String(ano))&&(!mes||+dt.slice(5,7)===+mes)&&(!ateDia||+dt.slice(8,10)<=ateDia); };
+  var v=DB.filter(function(r){ return !r._excluida; }), c=v.filter(function(r){ return r.dt_carg&&r.dt_carg>=FIN_DATA_CORTE&&no(r.dt_carg); }), d=v.filter(function(r){ return r.dt_desc&&r.dt_desc>=FIN_DATA_CORTE&&no(r.dt_desc); });
+  var fs=finViagensFinalizadas().filter(function(r){ return no(r.dt_carg); }).map(function(r){ try{ return finCalcularViagem(r); }catch(e){ return {erro:1}; } }).filter(function(x){ return !x.erro; }), ok=fs.filter(function(x){ return !x.custo.incompleto; });
+  var s={comp:freteReceitaComposicao(c,d),n:c.length,ap:ok.length,conf:fs.length-ok.length,rec:rgSoma(ok,function(x){ return x.receitaTotal; }),custo:rgSoma(ok,function(x){ return x.custo.custoTotal; }),
+    est:ok.filter(function(x){ return x.custo.variavelFonte!=='real'; }).length,km:rgSoma(ok,function(x){ return x.custo.kmReal; }),ton:rgSoma(ok,function(x){ return ((+x.r.peso_ent||0)+(+x.r.peso_ret||0))/1000; })};
+  s.ft=ateDia?null:rgSoma(DB_FT.filter(function(r){ return r._user&&(!ano||String(r.mes||'').slice(-4)===String(ano))&&(!mes||+String(r.mes||'').slice(0,2)===+mes); }),function(r){ return r.vfr; });
+  s.luc=s.rec-s.custo; s.mar=s.rec>0?s.luc/s.rec*100:null; return s;
+}
+function rgFin(){
+  var p=finPeriodoSel('fin-d-mes'), ano=+p.ano||0, mes=+p.mes||0, s=rgFinResumo(ano,mes), a=null, leg='';
+  if(ano&&mes){ var q=rgMesAnt(ano,mes); a=rgFinResumo(q.ano,q.mes); leg='vs. '+RG_MES[q.mes-1].toLowerCase()+(ctrlEmAndamento(ano,mes-1)?' (mês inteiro)':''); if(!a.n) a=null; }
+  var c=function(x,y,b,t){ return a?[leg,rgVar(x,y,b,t)]:null; }, f=function(v){ return rgCurto(v); };
+  rgCards('fin-d-kpis',[
+    {l:'Receita total',v:rgRS(s.comp.total),c:[c(s.comp.total,a&&a.comp.total,'mais')],tt:'Entrega '+f(s.comp.entrega)+' · Retorno '+f(s.comp.retorno)+' · Coleta MP '+f(s.comp.mp)+' · Terceirizada '+f(s.comp.terceirizada)},
+    {l:'Custo operacional',v:rgRS(s.custo),c:[c(s.custo,a&&a.custo,'menos')]},
+    {l:'Lucro das viagens',v:rgRS(s.luc),c:[c(s.luc,a&&a.luc,'mais')]},
+    {l:'Margem',v:s.mar==null?'–':rgN(s.mar,1)+'%',c:[c(s.mar,a&&a.mar,'mais','pp')]},
+    {l:'Frete de terceiros',v:rgRS(s.ft),c:[c(s.ft,a&&a.ft,'menos')]},
+    {l:'Lucro menos terceiros',v:rgRS(s.luc-s.ft),c:[['base do lucro',rgTxt(s.ap+' de '+s.n+' viagens')]]}
+  ]);
+  var d=function(x,y){ return y>0?x/y:null; };
+  rgCards('fin-d-produtividade',[
+    {st:1,l:'Custo por km',v:rgRS(d(s.custo,s.km),2),c:[c(d(s.custo,s.km),a&&d(a.custo,a.km),'menos')]},
+    {st:1,l:'Custo por tonelada',v:rgRS(d(s.custo,s.ton),2),c:[c(d(s.custo,s.ton),a&&d(a.custo,a.ton),'menos')]},
+    {st:1,l:'Custo por viagem',v:rgRS(d(s.custo,s.ap)),c:[c(d(s.custo,s.ap),a&&d(a.custo,a.ap),'menos')]}
+  ]);
+  rgNota('fin-d-kpis','rg-n-fin',['O lucro considera só viagens finalizadas com custo: <b>'+s.ap+' de '+s.n+'</b> ('+rgRS(s.rec)+' de receita).',s.est?'<b>'+s.est+'</b> com custo variável estimado.':'',s.conf?'<span class="rg-av"><b>'+s.conf+'</b> viagens a conferir</span> · <a onclick="finAbrirListaConferir()">ver</a>':'']);
+}
+
+function rgComMes(id,valor,fn){ // roda fn com outro mês no filtro e devolve o filtro ao lugar
+  var e=rgEl(id); if(!e) return null; var v=e.value; e.value=valor; if(e.value!==valor){ e.value=v; return null; } try{ return fn(); } finally{ e.value=v; }
+}
+function rgFrete(data){
+  var gr=rgEl('kpi-grid'); if(!gr||gr.children.length<4) return;
+  var m=rgV('f-mes'), res=function(l){ var b=l.filter(entraCalculoRetorno), t=function(k){ return rgSoma(l,function(r){ return r[k]; })/1000; }; return {n:l.length,com:l.filter(function(r){ return r.retorno==='Sim'; }).length,pct:b.length?b.filter(function(r){ return r.retorno==='Sim'; }).length/b.length*100:null,nb:b.length,pe:t('peso_ent'),pr:t('peso_ret')}; };
+  var s=res(data), a=null, leg='', h=new Date();
+  if(/^\d\d\/\d{4}$/.test(m)){ var p=rgMesAnt(+m.slice(3),+m.slice(0,2)), parc=ctrlEmAndamento(m.slice(3),+m.slice(0,2)-1), l=rgComMes('f-mes',String(p.mes).padStart(2,'0')+'/'+p.ano,fd); if(l&&l.length){ if(parc) l=l.filter(function(r){ return +String(r.dt_carg).slice(8,10)<=h.getDate(); }); a=res(l); leg='vs. '+RG_MES[p.mes-1].toLowerCase()+(parc?' até dia '+h.getDate():''); } }
+  var c=function(x,y,b,t){ return a?[leg,rgVar(x,y,b,t)]:null; }, tmp=document.createElement('div');
+  rgCards(tmp,[
+    {l:'Viagens',v:rgN(s.n),c:[c(s.n,a&&a.n,'mais'),['com retorno',rgTxt(rgN(s.com))]]},
+    {l:'Aproveitamento de retorno',v:s.pct==null?'–':rgN(s.pct,1)+'%',c:[c(s.pct,a&&a.pct,'mais','pp'),['viagens na base',rgTxt(rgN(s.nb))]],tt:'LS, 4° Eixo, Bitrem e Rodotrem, mais Truck e Bitruck que fizeram retorno'},
+    {l:'Toneladas',v:rgN(s.pe+s.pr),c:[c(s.pe+s.pr,a&&a.pe+a.pr,'mais'),['de retorno',rgTxt(rgN(s.pr))]]}
+  ]);
+  tmp.className='rg-pilha'; gr.children[1].remove(); gr.children[1].remove(); gr.replaceChild(tmp,gr.children[0]); gr.classList.add('rg-tres');
+}
+
+function rgFt(data){
+  var m=rgV('ft-mes'), res=function(l){ var t=rgSoma(l,function(r){ return r.peso/1000; }), v=rgSoma(l,function(r){ return r.vfr; }); return {n:l.length,v:v,t:t,p:t>0?v/t:null}; }, s=res(data), a=null, leg='';
+  if(/^\d\d\/\d{4}$/.test(m)){ var p=rgMesAnt(+m.slice(3),+m.slice(0,2)), l=rgComMes('ft-mes',String(p.mes).padStart(2,'0')+'/'+p.ano,ftFiltered); if(l&&l.length){ a=res(l); leg='vs. '+RG_MES[p.mes-1].toLowerCase(); } }
+  var c=function(x,y,b){ return a?[leg,rgVar(x,y,b)]:null; }, us=data.filter(function(r){ return r._user; }), adt=us.filter(function(r){ return r.status_pgto==='ADIANTAMENTO'; }).length, sem=us.filter(function(r){ return !r.status_pgto||r.status_pgto==='SEM_PGTO'; }).length;
+  var av=rgSoma(data.filter(function(r){ return r.cli&&r.cli.toUpperCase().indexOf('AURIVERDE')>=0; }),function(r){ return r.vfr; });
+  rgCards('ft-kpi-grid',[
+    {l:'Frete de terceiros',v:rgRS(s.v),c:[c(s.v,a&&a.v,'menos'),['viagens',rgTxt(rgN(s.n))]]},
+    {l:'Custo por tonelada',v:rgRS(s.p,2),c:[c(s.p,a&&a.p,'menos')]},
+    {l:'Toneladas',v:rgN(s.t),c:[c(s.t,a&&a.t,'')]},
+    {l:'Cooperativa Auriverde',v:rgRS(av),c:[['do total',rgTxt(s.v?rgN(av/s.v*100,1)+'%':'–')],['Raguife',rgTxt(rgRS(s.v-av))]]},
+    {l:'Pagamentos em aberto',v:rgN(adt+sem),clk:"ftOpenPagtoReport('"+(sem?'SEM_PGTO':'ADIANTAMENTO')+"')",c:[['só adiantamento',rgTxt(rgN(adt))],['sem pagamento',rgTxt(rgN(sem))]]}
+  ]);
+}
+
+function rgMensal(o){ // cartões + gráfico de uma série de 12 meses (Diárias e GRD)
+  var v=o.v, us=[]; v.forEach(function(x,i){ if(x>0) us.push(i); });
+  if(!us.length){ rgCards(o.cards,[{l:o.nome,v:'Sem dados',c:[]}]); rgEl(o.graf).innerHTML='<div class="ctrl-vazio">Sem lançamentos no período.</div>'; return; }
+  var u=us[us.length-1], tot=rgSoma(v,function(x){ return x; }), f=o.f, md=tot/us.length, pico=us.reduce(function(a,b){ return v[b]>v[a]?b:a; });
+  rgCards(o.cards,[{l:o.nome+' em '+RG_MES[u].toLowerCase(),v:f(v[u]),c:[['vs. '+(u&&v[u-1]>0?RG_MES[u-1].toLowerCase():'anterior'),rgVar(v[u],u?v[u-1]:null,'menos')],['vs. média',rgVar(v[u],md,'menos')]]}].concat(o.extra(u)).concat([
+    {l:'Média por mês',v:f(md),c:[['meses com dado',rgTxt(us.length)]]},{l:'Acumulado no ano',v:f(tot),c:[['maior mês',rgTxt(RG_MES[pico]+': '+f(v[pico]))]]}]));
+  rgEl(o.graf).innerHTML=rgBarras(v,'menos');
+  var h=new Date(), falta=[]; for(var i=u+1;i<=h.getMonth();i++) falta.push(RG_MES[i].toLowerCase());
+  rgNota(o.cards,o.cards+'-n',[falta.length?'<span class="rg-av">Sem lançamentos em '+falta.join(', ')+'.</span> O último mês com dado é '+RG_MES[u].toLowerCase()+'.':'']);
+}
+function rgDiarias(){
+  if(_diariaTab==='desconto') return; var tipo=_diariaTab==='pet'?'pet':_diariaTab==='aqua'?'aqua':'all';
+  rgMensal({nome:'Diárias',v:diariaGetMonthly(tipo),f:rgRS,cards:'diaria-kpis',graf:'diaria-chart',extra:function(u){
+    var q=function(m){ var s={},t=0; DB_DIARIA.forEach(function(r){ var k=(r.op||dlOperacaoMotorista(r.nome))==='PET'?'pet':'aqua'; if(tipo!=='all'&&k!==tipo||+r.mes!==m+1) return; s[r.nome]=1; t+=r.total_viagem||0; }); var n=Object.keys(s).length; return {n:n,p:n?t/n:null}; }, a=q(u), b=u?q(u-1):{};
+    return [{l:'Média por motorista',v:rgRS(a.p),c:[['vs. mês anterior',rgVar(a.p,b.p,'menos')],['motoristas',rgTxt(a.n)]]}];
+  }});
+}
+function rgGrd(){
+  var cfg=GRD_DIMS[_grdDashDim]; if(!cfg) return; var D=[]; for(var m=1;m<=12;m++) D.push(grdDashLoadMes(m));
+  rgMensal({nome:'Ocorrências',v:D.map(function(d){ return grdDashGetMonthTotal(_grdDashDim,cfg,d); }),f:rgN,cards:'grd-dash-kpis',graf:'grd-dash-chart',extra:function(u){
+    var l=[],t=0; cfg.sections.forEach(function(s,si){ if(s.tipo!=='ocorrencia') return; s.indicadores.forEach(function(i){ var q=0; for(var d=1;d<=31;d++) q+=parseFloat(D[u][grdInputId(_grdDashDim,si,i,d)])||0; l.push([i,q]); t+=q; }); }); l.sort(function(a,b){ return b[1]-a[1]; });
+    return l[0]&&l[0][1]?[{l:'Principal ocorrência',v:rgEsc(l[0][0]),c:[['em '+RG_MES[u].toLowerCase(),rgTxt(rgN(l[0][1]))],['do total',rgTxt(rgN(l[0][1]/t*100)+'%')]]}]:[];
+  }});
+  var s=rgEl('grd-dash-chart-sub'); if(s) s.textContent='Soma das ocorrências. Toneladas e percentuais ficam só na tabela.';
+}
+
+function rgFrota(mes,rk){
+  var ano=frotaAnoSel(), cat=rgV('frota-dash-cat'), ate=+rgV('frota-dash-mes-ate')||0; if(!mes||ate>mes) return;
+  var p=rgMesAnt(+ano,mes), leg='vs. '+RG_MES[p.mes-1].toLowerCase(), q=function(f,a,m){ try{ return f(String(a),m,cat||null); }catch(e){ return null; } }, k=q(perfKmMensalMesTotal,ano,mes);
+  if(k==null) return;
+  var c=function(f,b){ return [leg,rgVar(q(f,ano,mes),q(f,p.ano,p.mes),b)]; }, aa=q(perfKmMensalMesTotal,ano-1,mes); if(aa==null&&!cat) aa=(PERF_HIST_MENSAL[ano-1]||[])[mes-1];
+  var com=rk.filter(function(r){ return r.pct!=null; }), ab=com.filter(function(r){ return r.pct<80; }).length;
+  rgCards('frota-perf-kpis',[
+    {l:'Km rodado em '+RG_MES[mes-1].toLowerCase(),v:rgN(k),c:[c(perfKmMensalMesTotal,'mais'),['vs. '+RG_MES[mes-1].toLowerCase()+'/'+(ano-1),rgVar(k,aa,'mais')]]},
+    {l:'Km por dia',v:rgN(q(perfKmMedioDiaMes,ano,mes)),c:[c(perfKmMedioDiaMes,'mais')]},
+    {l:'Km por veículo',v:rgN(q(perfKmMedioVeiculoMes,ano,mes)),c:[c(perfKmMedioVeiculoMes,'mais'),['veículos',rgTxt(rgN(q(perfKmMensalVeiculoCount,ano,mes)))]]},
+    com.length?{l:'Motoristas abaixo de 80% da meta',v:ab+' de '+com.length,c:[['na meta ou acima',rgTxt(com.filter(function(r){ return r.pct>=100; }).length)]]}:null
+  ]);
+}
+
+function rgCaixa(){
+  var m=rgV('cx-ev-mes'), a=rgV('cx-ev-ano'), s=rgV('cx-ev-servico');
+  var chave=m+a+s; if(chave!==rgCaixa.k){ rgCaixa.k=chave; rgCaixa.o(); return; } // os filtros nascem depois do 1º desenho: redesenha com eles valendo
+  var pega=function(mm,aa){ return CX_DB_LANC.filter(function(l){ return l.tipo==='DESPESA'&&(!mm||String(l.data).slice(5,7)===mm)&&(!aa||String(l.data).slice(0,4)===aa)&&(!s||l.servico===s); }); };
+  var l=pega(m,a), T=rgSoma(l,function(x){ return x.valor; }), b=null, leg='', sv={};
+  if(m&&a){ var p=rgMesAnt(+a,+m); b=pega(String(p.mes).padStart(2,'0'),String(p.ano)); leg='vs. '+RG_MES[p.mes-1].toLowerCase(); }
+  l.forEach(function(x){ var k=x.servico||'Não classificado'; sv[k]=(sv[k]||0)+x.valor; }); var t=Object.keys(sv).sort(function(x,y){ return sv[y]-sv[x]; })[0], tb=b&&rgSoma(b,function(x){ return x.valor; });
+  rgCards('cx-kpis',[
+    {l:'Despesas do caixa',v:rgRS(T),c:[b?[leg,rgVar(T,tb,'menos')]:null]},
+    {l:'Lançamentos',v:rgN(l.length),c:[b?[leg,rgVar(l.length,b.length,'')]:null]},
+    {l:'Valor médio',v:rgRS(l.length?T/l.length:null),c:[b&&b.length?[leg,rgVar(l.length?T/l.length:null,tb/b.length,'menos')]:null]},
+    {l:'Maior despesa',v:rgEsc(t||'–'),c:t?[['valor',rgTxt(rgRS(sv[t]))],['do total',rgTxt(rgN(sv[t]/T*100)+'%')]]:[]}
+  ]);
+  var u=''; CX_DB_LANC.forEach(function(x){ if(x.data>u) u=x.data; });
+  rgNota('cx-kpis','rg-n-cx',[u&&u.slice(0,7)<rgIso(new Date()).slice(0,7)?'<span class="rg-av">Último lançamento do caixa: '+rgBr(u.slice(0,10),1)+'.</span>':'']);
+}
+
+function rgRetorno(){
+  var d=retIndFiltrar(retIndDataset()), t=retIndFiltrar(retIndDataset(),true), un=retIndUniversoTotal(), R=rgSoma(d,function(x){ return x.receita; }), T=rgSoma(d,function(x){ return x.ton; });
+  var ret=t.filter(function(x){ return x.tipoOperacao==='Retorno'; }).length, k=d.filter(function(x){ return x.km>0; }), Kr=rgSoma(k,function(x){ return x.receita; }), K=rgSoma(k,function(x){ return x.km; });
+  rgCards('ri-kpis',[
+    {l:'Receita',v:rgRS(R),c:[['viagens',rgTxt(rgN(d.length))]]},
+    {l:'Viagens com retorno',v:un.length?rgN(ret/un.length*100,1)+'%':'–',c:[['retornos',rgTxt(ret+' de '+un.length)]]},
+    {l:'Receita por viagem',v:rgRS(d.length?R/d.length:null),c:[]},
+    {l:'Receita por tonelada',v:rgRS(T?R/T:null,2),c:[['toneladas',rgTxt(rgN(T,1))]]},
+    {l:'Receita por km',v:K>0?rgRS(Kr/K,2):'–',c:[['só viagens com km',rgTxt(k.length+' de '+d.length)]]}
+  ]);
+}
+
+function rgRv(){ var v=!RV_LANC.length; ['rv-d-hero','rv-d-cats'].forEach(function(id){ var e=rgEl(id); if(e) e.style.display=v?'none':''; }); var h=rgEl('rv-d-insight'); if(h&&v) h.textContent='Ainda não há lançamentos de remuneração variável'; }
+
+// ── 3) ABASTECIMENTO › DIÁRIO ──────────────────────────────────
+var _rgD={de:'',ate:'',dia:'',op:'',cat:'',prod:'Diesel',at:'mes'};
+function rgDiarioMonta(){
+  if(rgEl('abast-panel-diario')) return;
+  var dash=rgEl('abast-panel-dash'), bt=rgEl('abast-btn-dash'); if(!dash||!bt) return;
+  var b=document.createElement('button'); b.className='subtab-btn'; b.id='abast-btn-diario'; b.textContent='Diário'; b.setAttribute('onclick',"abastTab('diario')"); bt.after(b);
+  var p=document.createElement('div'); p.id='abast-panel-diario'; p.style.cssText='display:none;flex-direction:column;gap:14px;padding:20px 24px'; dash.after(p);
+  var s=rgEl('sbch-abast-dash'); if(s){ var n=document.createElement('div'); n.className='sb-child'; n.id='sbch-abast-diario'; n.innerHTML='<div class="sb-dot"></div><span>Diário</span>'; n.setAttribute('onclick',"selectModule('abastecimento','abast-diario')"); n.style.display=s.style.display; s.after(n); }
+}
+function rgDiarioPer(at){
+  var u=rgUltDia(); _rgD.at=at; _rgD.ate=u; _rgD.de=at==='dia'?u:at==='7'?rgMais(u,-6):at==='30'?rgMais(u,-29):u.slice(0,8)+'01'; _rgD.dia=''; rgDiario();
+}
+function rgDiarioSet(k,v){ if((k==='de'||k==='ate')&&!v) return; _rgD[k]=v; if(k==='de'||k==='ate'){ _rgD.at=''; _rgD.dia=''; if(_rgD.de>_rgD.ate) _rgD[k==='de'?'ate':'de']=v; } rgDiario(); }
+function rgDiarioDia(d){ _rgD.dia=d; rgDiario(); var t=rgEl('rg-d-det'); if(t&&t.scrollIntoView) t.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+function rgDiario(){
+  var box=rgEl('abast-panel-diario'); if(!box) return; abastLoadDb(); var D=_rgD, u=rgUltDia();
+  if(!u){ box.innerHTML='<div class="mof-card ctrl-vazio">Sem abastecimentos carregados.</div>'; return; }
+  if(!D.de){ rgDiarioPer('mes'); return; }
+  var base=abastFilter({op:D.op||undefined,cat:D.cat||undefined}).filter(function(r){ return (r.mercadoria||'').indexOf(D.prod)>=0; }), no=function(a,b){ return base.filter(function(r){ var d=String(r.dt).slice(0,10); return d>=a&&d<=b; }); };
+  var dias=[]; for(var d=D.de;d<=D.ate&&dias.length<400;d=rgMais(d,1)) dias.push(d);
+  var l=no(D.de,D.ate), s=rgResumoAbast(l), aAte=rgMais(D.de,-1), aDe=rgMais(D.de,-dias.length), a=rgResumoAbast(no(aDe,aAte)), leg='vs. '+rgBr(aDe)+(dias.length>1?' a '+rgBr(aAte):'');
+  var c=function(x,y,b){ return [leg,rgVar(x,y,b)]; }, cats=Array.from(new Set(DB_ABAST.map(function(r){ return r.categoria; }))).filter(Boolean).sort();
+  var opt=function(l,v){ return l.map(function(o){ return '<option value="'+rgEsc(o[0])+'"'+(o[0]===v?' selected':'')+'>'+rgEsc(o[1])+'</option>'; }).join(''); };
+  var h='<div class="mof-head"><div><div class="mof-h1">Abastecimento diário</div><div class="mof-h2">'+(D.de===D.ate?rgBr(D.de,1):rgBr(D.de,1)+' a '+rgBr(D.ate,1))+' · dados até '+rgBr(u,1)+'</div></div><div class="mof-acts">'
+    +[['dia','Último dia'],['7','7 dias'],['30','30 dias'],['mes','Mês']].map(function(b){ return '<button type="button" class="chart-toggle-btn'+(D.at===b[0]?' active':'')+'" aria-pressed="'+(D.at===b[0])+'" style="padding:9px 12px" onclick="rgDiarioPer(\''+b[0]+'\')">'+b[1]+'</button>'; }).join('')
+    +'<input type="date" class="ctrl-sel" aria-label="De" value="'+D.de+'" max="'+u+'" onchange="rgDiarioSet(\'de\',this.value)"><input type="date" class="ctrl-sel" aria-label="Até" value="'+D.ate+'" max="'+u+'" onchange="rgDiarioSet(\'ate\',this.value)">'
+    +'<select class="ctrl-sel" aria-label="Produto" onchange="rgDiarioSet(\'prod\',this.value)">'+opt([['Diesel','Diesel'],['Arla','Arla 32']],D.prod)+'</select>'
+    +'<select class="ctrl-sel" aria-label="Operação" onchange="rgDiarioSet(\'op\',this.value)">'+opt([['','Aqua + Pet'],['AQUA','Aqua'],['PET','Pet']],D.op)+'</select>'
+    +'<select class="ctrl-sel" aria-label="Categoria" onchange="rgDiarioSet(\'cat\',this.value)">'+opt([['','Todas categorias']].concat(cats.map(function(x){ return [x,x]; })),D.cat)+'</select></div></div><div id="rg-d-k"></div>';
+  // agrupa por semana quando o período é longo demais para um rótulo por dia
+  var sem=dias.length>45, gr=[], ix={}; dias.forEach(function(d){ var k=d; if(sem){ var p=d.split('-'), w=new Date(+p[0],+p[1]-1,+p[2]).getDay(); k=rgMais(d,-((w+6)%7)); if(k<D.de) k=D.de; } if(ix[k]==null){ ix[k]=gr.length; gr.push({k:k,l:[]}); } ix[d]=ix[k]; });
+  l.forEach(function(r){ var i=ix[String(r.dt).slice(0,10)]; if(i!=null) gr[i].l.push(r); }); gr.forEach(function(g){ g.s=rgResumoAbast(g.l); });
+  var com=gr.filter(function(g){ return g.l.length; }); if(!D.dia||!gr.some(function(g){ return g.k===D.dia; })) D.dia=com.length?com[com.length-1].k:'';
+  var n=gr.length, W=1060/n, topo=Math.max.apply(null,gr.map(function(g){ return g.s.l; }))||1, Y=function(v){ return 200-v/topo*165; }, bw=Math.min(46,W*.68), fs=n>24?10.5:12, sv='', px=[], ex=[];
+  var fL=function(v){ return n>12?rgN(v/1000,1):rgN(v); }, ps=[]; gr.forEach(function(g){ if(g.s.pI) ps.push(g.s.pI); if(g.s.pE) ps.push(g.s.pE); }); var mi=Math.min.apply(null,ps), ma=Math.max.apply(null,ps), P=function(v){ return 372-(ma>mi?(v-mi)/(ma-mi):.5)*80; };
+  var sd=['dom','seg','ter','qua','qui','sex','sáb'];
+  gr.forEach(function(g,i){
+    var cx=10+(i+.5)*W, z=g.s, p=g.k.split('-'); sv+='<g class="dia'+(g.k===D.dia?' on':'')+'" onclick="rgDiarioDia(\''+g.k+'\')"><title>'+rgBr(g.k,1)+(sem?' (semana)':'')+': '+rgN(z.l)+' L, '+rgRS(z.v)+'</title><rect class="fundo" x="'+(cx-W/2)+'" y="14" width="'+W+'" height="232" rx="4"/>';
+    if(z.lI) sv+='<rect x="'+(cx-bw/2)+'" y="'+Y(z.lI)+'" width="'+bw+'" height="'+(200-Y(z.lI))+'" fill="#024f2b"/>'; if(z.lE) sv+='<rect x="'+(cx-bw/2)+'" y="'+Y(z.l)+'" width="'+bw+'" height="'+(Y(z.lI)-Y(z.l))+'" fill="#C9A227"/>';
+    if(z.l) sv+='<text x="'+cx+'" y="'+(Y(z.l)-6)+'" class="cv" style="font-size:'+fs+'px">'+fL(z.l)+'</text>';
+    sv+='<text x="'+cx+'" y="218" class="cm" style="font-size:'+fs+'px">'+(n>16&&!sem?p[2]:p[2]+'/'+p[1])+'</text>'+(sem?'':'<text x="'+cx+'" y="234" class="t" style="font-size:'+(fs-1.5)+'px">'+sd[new Date(+p[0],+p[1]-1,+p[2]).getDay()]+'</text>')+'</g>';
+    if(z.pI) px.push([cx,P(z.pI),z.pI,z.pE]); if(z.pE) ex.push([cx,P(z.pE),z.pE,z.pI]);
+  });
+  var linha=function(l,cor,cl){ return (l.length>1?'<polyline fill="none" stroke="'+cor+'" stroke-width="2.5" points="'+l.map(function(p){ return p[0]+','+p[1]; }).join(' ')+'"/>':'')+l.map(function(p){ var cima=p[3]==null?cl==='ve':p[2]>p[3]||(p[2]===p[3]&&cl==='ve'); return '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.5" fill="'+cor+'"/><text x="'+p[0]+'" y="'+(p[1]+(cima?-9:18))+'" class="'+cl+'" style="font-size:'+fs+'px">'+rgN(p[2],2)+'</text>'; }).join(''); };
+  h+='<div class="mof-card"><div class="ctrl-gh"><div class="chart-title">Litros por '+(sem?'semana':'dia')+(n>12?' (mil litros)':'')+'</div><div class="chart-legend" style="margin:0"><span class="leg-item"><span class="leg-dot" style="background:#024f2b"></span>Interno</span><span class="leg-item"><span class="leg-dot" style="background:#C9A227"></span>Externo</span><span class="leg-item">Clique para ver os abastecimentos</span></div></div>'
+    +'<div class="ctrl-gw"><svg class="rg-svg" viewBox="0 0 1080 402" role="img" aria-label="Litros e preço por dia, interno e externo"><line x1="10" x2="1070" y1="200" y2="200" stroke="#d8dbd8"/>'+sv
+    +'<text x="10" y="266" style="text-anchor:start;font-size:12px;font-weight:700;fill:#024f2b">PREÇO MÉDIO (R$/L)</text>'+linha(ex,'#C9A227','ve')+linha(px,'#024f2b','vi')+'</svg></div></div>';
+  // detalhe
+  var g=gr.filter(function(x){ return x.k===D.dia; })[0], li=g?g.l.slice().sort(function(a,b){ return b.vTot-a.vTot; }):[], fim=sem&&g?gr[gr.indexOf(g)+1]:null;
+  h+='<div class="mof-card" id="rg-d-det"><div class="chart-title" style="margin-bottom:12px">Abastecimentos '+(sem?'da semana de ':'de ')+(g?rgBr(g.k,1):'–')+'</div>'+(li.length?'<div class="mof-tw"><table class="mof-tbl"><thead><tr>'+(sem?'<th>Data</th>':'')+'<th>Placa</th><th>Categoria</th><th>Posto</th><th>Cidade</th><th class="n">Litros</th><th class="n">Valor (R$)</th><th class="n">R$/L</th></tr></thead><tbody>'
+    +li.map(function(r){ var it=r.tipo==='Interno'; return '<tr>'+(sem?'<td>'+rgBr(String(r.dt).slice(0,10))+'</td>':'')+'<td class="mof-placa">'+rgEsc(r.placa)+'</td><td>'+rgEsc(r.categoria||'–')+'</td><td>'+(it?'Bomba interna':rgEsc(r.posto||'–'))+'</td><td>'+(it?'–':rgEsc((r.cidade||'–')+(r.uf?'/'+r.uf:'')))+'</td><td class="n">'+rgN(r.qtd,1)+'</td><td class="n">'+rgN(r.vTot,2)+'</td><td class="n">'+(r.qtd>0?rgN(r.vTot/r.qtd,2):'–')+'</td></tr>'; }).join('')
+    +'</tbody><tfoot><tr><td colspan="'+(sem?5:4)+'">'+li.length+' abastecimentos</td><td class="n">'+rgN(g.s.l,1)+'</td><td class="n">'+rgN(g.s.v,2)+'</td><td class="n">'+(g.s.p?rgN(g.s.p,2):'–')+'</td></tr></tfoot></table></div>':'<div class="ctrl-vazio">Sem abastecimentos neste dia.</div>');
+  var duv=(typeof DB_ABAST_DISCREP!=='undefined'?DB_ABAST_DISCREP:[]).filter(function(r){ var d=String(r.dt).slice(0,10); return d>=D.de&&d<=D.ate&&(r.mercadoria||'').indexOf(D.prod)>=0&&(r.op==='AQUA'||r.op==='PET')&&(!D.op||r.op===D.op)&&(!D.cat||r.categoria===D.cat); });
+  if(duv.length) h+='<div class="ctrl-nota" style="color:#92400e">Fora do cálculo por preço ou litros em dúvida no período: '+duv.map(function(r){ return rgEsc(r.placa)+' em '+rgBr(String(r.dt).slice(0,10))+' ('+rgN(r.qtd,1)+' L, '+rgRS(r.vTot,2)+')'; }).join('; ')+'.</div>';
+  box.innerHTML=h+'</div>';
+  rgCards('rg-d-k',[
+    {l:'Gasto com '+(D.prod==='Diesel'?'diesel':'Arla'),v:rgRS(s.v),c:[c(s.v,a.v,'menos')]},
+    {l:'Litros',v:rgN(s.l),c:[c(s.l,a.l,''),['bomba interna',rgTxt(s.l?rgN(s.lI/s.l*100)+'%':'–')]]},
+    {l:'Preço interno',v:s.pI?rgRS(s.pI,2)+'/L':'–',c:[c(s.pI,a.pI,'menos'),['litros',rgTxt(rgN(s.lI))]]},
+    {l:'Preço externo',v:s.pE?rgRS(s.pE,2)+'/L':'–',c:[c(s.pE,a.pE,'menos'),['litros',rgTxt(rgN(s.lE))]]},
+    {l:'Externo − interno',v:s.d==null?'–':rgRS(s.d,2)+'/L',c:[['antes',rgTxt(a.d==null?'–':rgRS(a.d,2))]]}
+  ]);
+}
+
+// ── Ligações ───────────────────────────────────────────────────
+(function rgLiga(){
+  var cab=function(id){ var s=rgEl(id), p=s&&s.parentElement&&s.parentElement.parentElement; if(p) p.classList.add('rg-head'); };
+  ['abast-dash-sub','diaria-dash-sub','grd-dash-sub'].forEach(cab);
+  var fk=rgEl('fin-d-mes'); if(fk){ var fh=fk.parentElement.parentElement; fh.classList.add('rg-head'); var s2=fh.firstElementChild&&fh.firstElementChild.children[1]; if(s2){ s2.className='rg-sub'; s2.textContent='Viagens próprias e frete de terceiros'; } }
+  // emoji de enfeite no começo dos títulos e abas
+  var re=/^\s*(?:\p{Extended_Pictographic}\uFE0F?\u200D?)+\s*/u;
+  document.querySelectorAll('.subtab-btn,.grd-dash-tab,.rec-title,.chart-title,[id^="modpanel-"] div[style*="font-weight:700"],[id^="modpanel-"] div[style*="font-weight:800"],#tab-abastecimento div[style*="font-weight:800"],#tab-manutencao div[style*="font-weight:800"],[id^="cx-sbtn"]').forEach(function(e){ var n=e.firstChild; if(n&&n.nodeType===3&&re.test(n.data)) n.data=n.data.replace(re,''); });
+  rgDiarioMonta();
+  var ab=window.abastTab; window.abastTab=function(t){ if(t==='dash') rgAbastPadrao(); var r=ab.apply(this,arguments), on=t==='diario', p=rgEl('abast-panel-diario'), b=rgEl('abast-btn-diario'); if(p) p.style.display=on?'flex':'none'; if(b) b.classList.toggle('active',on); if(on) rgDiario(); return r; };
+  rgApos('abastRenderDash',rgAbast); rgApos('mntRenderDash',rgManut); rgApos('finRenderDashboard',rgFin); rgApos('ftRenderKPIs',rgFt); rgApos('renderKPIs',rgFrete);
+  rgApos('diariaRender',rgDiarias); rgApos('grdDashRender',rgGrd); rgApos('perfRenderKPIs',rgFrota); rgApos('retIndRender',rgRetorno); rgApos('rvRenderDash',rgRv);
+  rgCaixa.o=function(){ window.caixaLogRenderDash(); }; rgApos('caixaLogRenderDash',rgCaixa);
+  // Executivo: cartões no mesmo desenho
+  if(typeof EXEC!=='undefined'){
+    var kp=function(tot){ return function(l,v,sub,x,y,z,inv){ var ant=tot?x:y, at=tot?y:z; return '<div class="mof-kpi'+(tot?' ctrl-tot':'')+'"><div class="mof-kl">'+l+'</div><div class="mof-kv" style="margin:4px 0 8px">'+v+'</div><div class="ctrl-cmp"><div><small>vs. mês anterior</small>'+rgVar(at,ant,inv?'menos':'mais')+'</div><div style="white-space:normal"><small>'+sub+'</small></div></div></div>'; }; };
+    EXEC.kpiPrincipal=kp(true); EXEC.kpiSecundario=kp(false);
+    EXEC.kpiSmDelta=function(l,v,sub,cor,x,y,inv){ var c=cor==='#065f46'?'#2e7d32':cor==='#92400e'?'#C9A227':'#c12121'; return '<div style="border:1px solid var(--gb);border-left:4px solid '+c+';border-radius:8px;padding:8px 12px"><div class="mof-kl">'+l+'</div><div style="font-size:17px;font-weight:800;margin:2px 0">'+v+'</div><div style="font-size:11px;color:var(--txl)">'+sub+'</div><div style="font-size:11.5px;font-weight:700;margin-top:2px">'+(x>0?rgVar(y,x,inv?'menos':'mais','pp')+' <span class="ctrl-nd" style="font-weight:500">vs. mês anterior</span>':'')+'</div></div>'; };
+  }
+})();
 </script>
 </body>
 </html>
