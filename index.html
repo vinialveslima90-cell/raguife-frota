@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-23T1645';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-24T0835';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -1919,6 +1919,7 @@ if(location.protocol!=='file:'){
     _notifyUpdate:function(key){
       // (14/12) Lançamentos/Programação por KM da Manutenção: redesenha só o que estiver aberto
       if((key.indexOf('raguife_mnt_ofc_')===0 || key==='raguife_abast_v2' || key==='raguife_frota_cad_v1' || key==='raguife_km_diario_v1') && typeof mofOnSync==='function'){ try{ mofOnSync(); }catch(e){} }
+      if(typeof dreOnSync==='function'){ try{ dreOnSync(); }catch(e){} }
       // Atualização silenciosa e segura: se o dado que chegou da nuvem alimenta um
       // dashboard que o usuário está justamente olhando, recalcula e redesenha os
       // cards na hora — sem recarregar a página inteira (que poderia atrapalhar
@@ -3147,6 +3148,34 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
 <style>
 /* (14/12) Manutenção — lançamentos, oficina interna e programação por KM */
 .mof-wrap{display:flex;flex-direction:column;gap:14px;padding:20px 24px}
+/* (24/12) Controladoria: DRE e indicadores */
+.dre-ok{color:#166534}.dre-bad{color:#b91c1c}.dre-parc{color:#b45309}.ctrl-tot .dre-ok{color:#cfe6a8}.ctrl-tot .dre-bad{color:#ffc2ba}
+.mof-kpis.dre-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dre-cmp{grid-template-columns:1fr}.dre-cmp small{margin:2px 0 0}
+#ctrl-dre .ctrl-gw text{font-size:12px}#ctrl-dre .ctrl-gw text.dv{font-size:13px;font-weight:800}
+.dre-duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px}
+.dre-lin{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:9px}.dre-fim{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--gb)}
+.dre-bar{display:grid;grid-template-columns:130px minmax(0,1fr) 50px;gap:10px;align-items:center;font-size:12.5px;margin-bottom:8px}.dre-bar b{text-align:right}
+.dre-tr{position:relative;height:16px;background:linear-gradient(#b9c0bb,#b9c0bb) center/1px 100% no-repeat}.dre-tr i{position:absolute;height:16px;border-radius:3px;background:currentColor}
+.mof-tbl.dre-tbl td:first-child{font-family:'Inter',sans-serif!important;font-size:12.5px;font-weight:600;color:var(--txt)}.mof-tw.dre-tw{max-height:none}.mof-tbl.dre-tbl{font-variant-numeric:tabular-nums}.mof-tbl.dre-tbl tbody th{text-align:left;padding:7px 10px;border-bottom:1px solid #eef0ee;font-weight:600;color:var(--txt)}
+.dre-dre{min-width:860px}.dre-ind{min-width:940px}.dre-dre thead th:first-child{width:32%}.dre-dre tbody th,.dre-ind tbody th{position:sticky;left:0;background:#fff}
+.dre-dre tr.dre-n0 th,.dre-dre tr.dre-n0 td{font-weight:700}.dre-dre tr.dre-n1 th,.dre-dre tr.dre-n2 th{font-weight:400}
+.dre-dre tr.dre-n0 th>span{padding-left:16px}.dre-dre tr.dre-n1 th{padding-left:28px}.dre-dre tr.dre-n2 th{padding-left:60px}.dre-dre tr.dre-n1:not(.dre-pc) th>span{padding-left:16px}
+.dre-dre tr.dre-t1 th,.dre-dre tr.dre-t1 td{background:var(--gbg)}.dre-tbl tr.dre-t2 th,.dre-tbl tr.dre-t2 td{background:#dceae1;font-weight:800;color:#1f4d30}
+.dre-tbl tr.dre-t2 td.dre-bad,.dre-dre tr.dre-t1 td.dre-bad{color:#b91c1c}
+.mof-tbl.dre-dre tr.dre-pc th,.mof-tbl.dre-dre tr.dre-pc td{font-weight:400;font-style:italic;color:#5b6b5f;padding-top:2px;padding-bottom:6px;font-size:11.5px}.dre-dre tr.dre-pc th>span{padding-left:16px}
+.dre-dre td.dre-fok{background:#dcfce7!important}.dre-dre td.dre-fbad{background:#fee2e2!important}.dre-sel{font-weight:800}
+.dre-ab{border:0;background:none;padding:2px 0;font:inherit;color:inherit;cursor:pointer;text-align:left}.dre-ab i{display:inline-block;width:16px;font-style:normal;color:var(--go)}
+.dre-lk{border:0;background:none;padding:0;font:inherit;color:#8a6100;text-decoration:underline;cursor:pointer}
+.dre-meta{width:66px;height:26px;border:1px solid var(--gb);border-radius:5px;text-align:right;padding:0 6px;font:inherit;color:#1d4ed8;font-weight:600}
+.dre-sim{display:grid;grid-template-columns:130px minmax(0,1fr) 40px 70px;gap:10px;align-items:center;font-size:12.5px;min-height:34px}.dre-sim b{text-align:right}.dre-sim input{accent-color:var(--gd);width:100%}
+.dre-simr{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dre-simr div{background:var(--gbg);border-radius:8px;padding:12px}.dre-simr span{display:block;font-size:11.5px;color:var(--txl);font-weight:600}.dre-simr b{font-size:19px}
+.dre-tri{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}.dre-tri fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px}.dre-tri legend{font-size:13px;font-weight:800;padding:0 0 10px}
+.dre-cp{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:12.5px}.dre-cp input,.dre-cofre input{height:36px;border:1px solid #c4cac5;border-radius:6px;padding:0 10px;font:600 13px 'Inter',sans-serif;color:#1d4ed8;box-sizing:border-box;width:100%}.dre-cp input{text-align:right}
+.dre-cp input::placeholder{color:#8a6100;font-weight:500}.dre-cp input.dre-au{background:var(--gbg)}.dre-cp input.dre-au::placeholder{color:#444;font-weight:700}
+.dre-ca{background:var(--gbg);border-radius:6px;padding:9px 10px}.dre-ca b{text-align:right}
+.dre-cp input:focus,.dre-meta:focus,.dre-cofre input:focus{outline:none;border-color:var(--go);box-shadow:0 0 0 3px rgba(115,150,48,.15)}
+.dre-sv{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--gb);font-size:12px;color:var(--txl)}
+.dre-cofre{max-width:440px;display:flex;flex-direction:column;gap:12px;padding:20px}.dre-cofre p{margin:0;font-size:12.5px;line-height:1.5;color:var(--txm)}.dre-cofre label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700}.dre-cofre>div:last-child{display:flex;align-items:center;gap:12px}
 /* (23/12) Controladoria */
 .ctrl-up{color:#c12121}.ctrl-dn{color:#166534}.ctrl-nd{color:var(--txl)}
 .ctrl-sel{height:32px;padding:0 10px;border:none;border-radius:6px;background:#fff;color:var(--gd);font:700 12px 'Inter',sans-serif;cursor:pointer}
@@ -3364,6 +3393,10 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
           <svg class="sb-chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3,3 5,6 7,3"/></svg>
         </div>
         <div class="sb-children" id="sbc-controladoria">
+          <div class="sb-child" id="sbch-ctrl-visao" onclick="selectModule('controladoria','ctrl-visao')"><div class="sb-dot"></div><span>Visão Executiva</span></div>
+          <div class="sb-child" id="sbch-ctrl-dre" onclick="selectModule('controladoria','ctrl-dre')"><div class="sb-dot"></div><span>DRE</span></div>
+          <div class="sb-child" id="sbch-ctrl-ind" onclick="selectModule('controladoria','ctrl-ind')"><div class="sb-dot"></div><span>Indicadores</span></div>
+          <div class="sb-child" id="sbch-ctrl-lanc" onclick="selectModule('controladoria','ctrl-lanc')"><div class="sb-dot"></div><span>Lançamentos</span></div>
           <div class="sb-child" id="sbch-ctrl-frota" onclick="selectModule('controladoria','ctrl-frota')"><div class="sb-dot"></div><span>Manutenção de Frota</span></div>
         </div>
       </div>
@@ -4357,7 +4390,7 @@ td.grd-today{box-shadow:inset 0 0 0 2px var(--go);background:rgba(115,150,48,.06
 </div><!-- /tab-abastecimento -->
 
 <!-- TAB MANUTENÇÃO -->
-<div class="tab-panel" id="tab-controladoria" style="padding:0;gap:0"><div class="mof-wrap" id="ctrl-frota"></div></div>
+<div class="tab-panel" id="tab-controladoria" style="padding:0;gap:0"><div class="mof-wrap" id="ctrl-frota"></div><div class="mof-wrap" id="ctrl-dre" style="display:none"></div></div>
 <div class="tab-panel" id="tab-manutencao" style="padding:0;gap:0">
   <div class="subtab-nav">
     <button class="subtab-btn active" id="mnt-btn-dash"   onclick="mntTab('dash')">📊 Dashboard</button>
@@ -15758,6 +15791,7 @@ function selectModule(mainTab, module){
   // (16/12) Gestão de Rotina foi retirada do menu: qualquer atalho antigo para ela
   // (botões internos, último módulo aberto etc.) cai no Dashboard.
   if(mainTab==='gestao-rotina'){ mainTab='dashboard'; module='frete-frota'; }
+  if(typeof _dre!=='undefined' && _dre.sujo && !dreDescartar()) return; // lançamento da Controladoria não salvo
   if(mainTab==='controladoria' && !ctrlPode()){ mainTab='dashboard'; module='frete-frota'; }
   _currentMainTab = mainTab;
   // Destruir gráficos ao trocar de aba principal
@@ -15821,7 +15855,7 @@ function selectModule(mainTab, module){
   } else if(mainTab==='financeiro'){
     setTimeout(function(){ if(typeof finTab==='function') finTab(module.replace('fin-','')); }, 30);
   } else if(mainTab==='controladoria'){
-    setTimeout(ctrlAbrir, 30);
+    setTimeout(function(){ ctrlTela(module); }, 30);
   } else if(mainTab==='remuneracao'){
     setTimeout(function(){
       var sub = module.replace('rv-','') || 'dash';
@@ -44136,6 +44170,438 @@ function ctrlAplicar(db, novo, aplicar){
   try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Controladoria: manutenção de frota', novo.ano+' até '+novo.ate+': '+mudou.length+' valor(es) alterado(s)'); }catch(e){}
   ctrlOnSync(); res.gravado=true; return res;
   });
+}
+
+// ════════════════════════════════════════════════════════════════
+// (24/12) CONTROLADORIA › VISÃO EXECUTIVA, DRE, INDICADORES E LANÇAMENTOS
+// DRE: portal da Controladoria, só a unidade Logística, carregada sob comando com dreCarregar().
+// Diesel, km/l, km, viagens, veículos e toneladas de Matriz/Retorno: calculados na hora com as bases da plataforma.
+// SEGURANÇA: o banco aceita leitura de qualquer sessão da página, então a DRE vai para a nuvem CRIPTOGRAFADA
+// (AES-GCM, chave derivada da senha da DRE). A senha nunca é gravada nem enviada; neste navegador fica só a chave,
+// não exportável, no IndexedDB. Nenhum valor financeiro no código nem no localStorage.
+// Formato aberto: { "2026": { em, contas:{conta:[12]}, op:{campo:[12]}, st:[12] 'F'|'P', metas:{ind:n} } }
+// ════════════════════════════════════════════════════════════════
+var DRE_KEY = 'raguife_dre_v1', DRE_KM_MIN = 95; // % do diesel coberto pelo rastreador para o km ser considerado completo
+var DRE_CONTAS = ['rec','pet','ret','bal','imp','dev','mat','comb','com','ter','ped','ale','mo','cgp','vei','pad','ger','coml','est','dp','da','tri','rf','df','orn','odn','ir'];
+var DRE_OP = ['km','via','fro','mat','pet','ret','bd','ter','ven'], DRE_AUTO = ['km','via','fro','mat','ret'];
+var DRE_TELAS = {visao:'Visão Executiva', dre:'DRE', ind:'Indicadores', lanc:'Lançamentos'};
+var _dre = {tela:'visao', ano:null, mes:null, modo:'val', baseV:'rol', baseH:'ant', zer:false, sujo:false,
+  ab:{rec:1,vari:1,outv:1,dir:1}, cut:{comb:5,outv:5,mo:5,vei:5,adm:5}};
+var _dreDb = null, _dreRaw = null, _dreChave = null, _dreEstado = 'carregando';
+
+// ── cofre ────────────────────────────────────────────────────
+function dreB64(b){ var s='', u=new Uint8Array(b); for(var i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s); }
+function dreBin(s){ return Uint8Array.from(atob(s), function(c){ return c.charCodeAt(0); }); }
+function dreRef(){ return firebase.database().ref('sync/'+DRE_KEY); }
+function dreIdb(gravar){
+  return new Promise(function(ok, erro){
+    var q=indexedDB.open('raguife_controladoria',1);
+    q.onupgradeneeded=function(){ q.result.createObjectStore('chaves'); };
+    q.onerror=function(){ erro(q.error); };
+    q.onsuccess=function(){
+      var t=q.result.transaction('chaves', gravar?'readwrite':'readonly'), s=t.objectStore('chaves'), r=gravar?s.put(gravar,'dre'):s.get('dre');
+      t.oncomplete=function(){ q.result.close(); ok(r.result); }; t.onerror=function(){ q.result.close(); erro(t.error); };
+    };
+  });
+}
+function dreDerivar(senha, sal){
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']).then(function(k){
+    return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:dreBin(sal), iterations:600000}, k, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  });
+}
+function dreFechar(db){
+  var iv=crypto.getRandomValues(new Uint8Array(12));
+  return crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, _dreChave.k, new TextEncoder().encode(JSON.stringify(db))).then(function(c){
+    return JSON.stringify({v:1, sal:_dreChave.sal, iv:dreB64(iv), c:dreB64(c)});
+  });
+}
+function dreDecifrar(raw, ch){
+  var p=JSON.parse(raw); if(p.sal!==ch.sal) return Promise.reject(new Error('Senha diferente'));
+  return crypto.subtle.decrypt({name:'AES-GCM', iv:dreBin(p.iv)}, ch.k, dreBin(p.c)).then(function(b){ return JSON.parse(new TextDecoder().decode(b)); });
+}
+function dreBuscar(){
+  if(!ctrlPode()) return Promise.reject(new Error('Acesso restrito'));
+  return dreRef().once('value').then(function(s){
+    var v=s.val(); _dreRaw=v&&v.data||null;
+    if(!_dreRaw){ _dreEstado='nova'; _dreDb=null; return null; }
+    return (_dreChave?Promise.resolve(_dreChave):dreIdb().catch(function(){ return null; })).then(function(ch){
+      if(!ch){ _dreEstado='trancada'; return null; }
+      return dreDecifrar(_dreRaw, ch).then(function(db){ _dreChave=ch; _dreDb=db; _dreEstado='ok'; return db; }, function(){ _dreChave=null; _dreDb=null; _dreEstado='trancada'; return null; });
+    });
+  });
+}
+function dreAbrir(){
+  if(!_dreDb) _dreEstado='carregando';
+  dreRender();
+  dreBuscar().catch(function(e){ console.warn('[DRE] leitura falhou:', e.message); if(!_dreDb) _dreEstado='erro'; }).then(function(){ if(!_dre.sujo) dreRender(); });
+}
+function dreSenha(ev){
+  ev.preventDefault();
+  var a=document.getElementById('dre-s1').value, b=document.getElementById('dre-s2'), msg=document.getElementById('dre-serr'), bt=document.getElementById('dre-sbt');
+  if(b && a.length<12){ msg.textContent='Use pelo menos 12 caracteres.'; return; }
+  if(b && a!==b.value){ msg.textContent='As duas senhas não são iguais.'; return; }
+  bt.disabled=true; msg.textContent='Abrindo…';
+  var nova=!!b, sal=nova?dreB64(crypto.getRandomValues(new Uint8Array(16))):JSON.parse(_dreRaw).sal;
+  dreDerivar(a, sal).then(function(k){
+    var ch={k:k, sal:sal};
+    if(!nova) return dreDecifrar(_dreRaw, ch).then(function(){ return ch; }, function(){ throw new Error('Senha incorreta.'); });
+    return dreRef().once('value').then(function(s){ if(s.val()&&s.val().data) throw new Error('A senha já foi criada em outro computador. Abra a tela de novo.'); _dreChave=ch; return dreFechar({}); })
+      .then(function(raw){ return dreRef().set({data:raw, _ts:Date.now(), _by:(window.FB_SYNC&&FB_SYNC.uid)||'anon'}); }).then(function(){ return ch; });
+  }).then(function(ch){ _dreChave=ch; return dreIdb(ch).catch(function(){}); }).then(dreAbrir).catch(function(e){ if(nova) _dreChave=null; bt.disabled=false; msg.textContent=e.message; });
+}
+// Relê a nuvem, aplica a mudança em cima do que está lá e grava
+function dreGravar(muda, oque){
+  try{ if(window.FB_SYNC && FB_SYNC._lockAtivaParaOutros && FB_SYNC._lockAtivaParaOutros()) return Promise.reject(new Error('Sistema em manutenção por outro usuário. Nada foi gravado.')); }catch(e){}
+  return dreBuscar().then(function(db){
+    if(!db) throw new Error('DRE trancada: abra a tela e informe a senha.');
+    var novo=JSON.parse(JSON.stringify(db)), antes=_dreRaw; muda(novo);
+    return dreFechar(novo).then(function(raw){
+      try{ if(window.FB_SYNC && FB_SYNC._salvarHistorico) FB_SYNC._salvarHistorico(DRE_KEY, antes); }catch(e){}
+      return dreRef().set({data:raw, _ts:Date.now(), _by:(window.FB_SYNC&&FB_SYNC.uid)||'anon'}).then(function(){
+        _dreDb=novo; _dreRaw=raw; try{ if(window.FB_SYNC && FB_SYNC.registrarLog) FB_SYNC.registrarLog('Controladoria: '+oque,''); }catch(e){}
+      });
+    });
+  });
+}
+function dreAnoVazio(){ var v=function(){ return Array(12).fill(null); }, r={contas:{}, op:{}, st:Array(12).fill('P'), metas:{}}; DRE_CONTAS.forEach(function(k){ r.contas[k]=v(); }); DRE_OP.forEach(function(k){ r.op[k]=v(); }); return r; }
+// Carga da DRE (comando "atualizar DRE"). Sem o 2º parâmetro (true), só devolve o que mudaria.
+// novo = { ano, contas:{ todas as DRE_CONTAS, 12 posições, custo negativo, mês sem dado = null }, conf:{ebitda:[12], rl:[12]} }; conf = totais do portal, para conferência.
+function dreCarregar(novo, aplicar){
+  return Promise.resolve().then(function(){
+    if(!novo || !/^20\d{2}$/.test(String(novo.ano))) throw new Error('Ano inválido');
+    DRE_CONTAS.forEach(function(k){ var v=(novo.contas||{})[k]; if(!Array.isArray(v)||v.length!==12||v.some(function(n){ return n!==null&&!(typeof n==='number'&&isFinite(n)); })) throw new Error('Valores inválidos: '+k); });
+    for(var i=0;i<12;i++){
+      var nul=DRE_CONTAS.filter(function(k){ return novo.contas[k][i]===null; }).length; if(nul && nul<DRE_CONTAS.length) throw new Error('Contas faltando em '+CTRL_MESES[i]);
+      if(nul) continue;
+      var V=dreDerivadas(novo.contas,[i]);
+      ['ebitda','rl'].forEach(function(k){ var c=((novo.conf||{})[k]||[])[i]; if(typeof c!=='number') throw new Error('Falta o total do portal ('+k+') em '+CTRL_MESES[i]); if(Math.abs(c-V[k][0])>10) throw new Error(CTRL_MESES[i]+' não fecha com o portal ('+k+'): '+Math.round(V[k][0])+' x '+Math.round(c)); });
+    }
+    return dreBuscar();
+  }).then(function(db){
+    if(!db) throw new Error('DRE trancada: abra a tela e informe a senha.');
+    var ant=(db[novo.ano]||{}).contas||{}, mudou=[];
+    DRE_CONTAS.forEach(function(k){ novo.contas[k].forEach(function(n,i){ var a=(ant[k]||[])[i]; if(a==null) a=null; if(a!==null&&n===null) throw new Error('Faltou '+k+' em '+CTRL_MESES[i]+'. Nada foi gravado.'); if(a!==n) mudou.push({conta:k, mes:CTRL_MESES[i], de:a, para:n}); }); });
+    var res={mudou:mudou, gravado:false}; if(aplicar!==true) return res;
+    return dreGravar(function(d){ var r=d[novo.ano]||(d[novo.ano]=dreAnoVazio()); r.contas=novo.contas; r.em=new Date().toISOString(); }, 'DRE '+novo.ano+' atualizada').then(function(){ res.gravado=true; dreRender(); return res; });
+  });
+}
+
+// ── cálculo ──────────────────────────────────────────────────
+function dreS(a){ return a.reduce(function(t,x){ return t+(x||0); },0); }
+function dreDerivadas(c, ms){
+  var V={}; DRE_CONTAS.forEach(function(k){ V[k]=ms.map(function(i){ return c[k][i]||0; }); });
+  var som=function(){ var ks=[].slice.call(arguments); return ms.map(function(_,i){ return dreS(ks.map(function(k){ return V[k][i]; })); }); };
+  V.aqua=V.rec.map(function(r,i){ return r-V.pet[i]-V.ret[i]-V.bal[i]; });
+  V.outv=som('ter','ped','ale'); V.ded=som('imp','dev'); V.rol=som('rec','ded'); V.vari=som('mat','comb','com','outv'); V.mc=som('rol','vari');
+  V.dir=som('mo','cgp','vei'); V.lb=som('mc','dir'); V.adm=som('pad','ger','coml','est'); V.ebitda=som('lb','adm');
+  V.dep=som('dp','da'); V.ebit=som('ebitda','dep'); V.fin=som('rf','df'); V.nop=som('orn','odn'); V.lair=som('ebit','tri','fin','nop'); V.rl=som('lair','ir');
+  V.ct=som('vari','dir').map(function(x){ return -x; }); V.impo=som('dep','tri','ir'); V.fnop=som('fin','nop'); V.outros=som('mat','com','cgp','dep','tri','fin','nop','ir','ale');
+  V.fix=V.mc.map(function(x,i){ return x-V.rl[i]; });
+  V.pe=V.fix.map(function(f,i){ return V.mc[i]>0 ? f/(V.mc[i]/V.rol[i]) : null; }); // sem margem de contribuição não existe ponto de equilíbrio
+  V.fol=V.rol.map(function(x,i){ return V.pe[i]==null?null:x-V.pe[i]; });
+  return V;
+}
+// Números que a própria plataforma já tem, por mês (i = 0..11)
+function dreAuto(ano, i){
+  var mes=i+1, norm=function(p){ return placaMercosul(intPlacaNorm(p)); }, km=perfKmMensalLoad()[ano+'_'+mes]||{}, comKm={}, r={km:0};
+  // placa antiga e Mercosul são o mesmo caminhão (FWB2134 = FWB2B34): tudo é comparado no formato Mercosul
+  // km: relatório mensal do rastreador, toda a frota operacional (sem veículos administrativos)
+  Object.keys(km).forEach(function(p){ var d=km[p]; if(d && d.km>0 && perfEhCategoriaOperacional(perfCategoriaEfetivaPlaca(p,d))){ r.km+=d.km; comKm[norm(p)]=1; } });
+  r.nKm=Object.keys(comKm).length; if(!r.nKm) r.km=null;
+  // diesel e arla: Abastecimento, AQUA + PET (mesmo escopo do painel de Abastecimento)
+  var di=abastFilter({mes:mes,ano:ano}), veic=Object.assign({},comKm), cob=0; r.li=r.vi=r.le=r.ve=r.ar=0;
+  var ds=di.filter(function(x){ var d=/Diesel/.test(x.mercadoria||''); if(!d && /arla/i.test(x.mercadoria||'')) r.ar+=x.vTot||0; return d; });
+  ds.forEach(function(x){ var q=x.qtd||0, n=norm(x.placa); if(/Interno/i.test(x.tipo||'')){ r.li+=q; r.vi+=x.vTot||0; } else { r.le+=q; r.ve+=x.vTot||0; } if(comKm[n]) cob+=q; veic[n]=1; });
+  r.lit=r.li+r.le||null; r.gas=r.vi+r.ve||null; r.cob=r.lit&&r.nKm?100*cob/r.lit:null; r.kml=r.lit?abastKmlAcum(ds,undefined,mes,ano):null;
+  r.fro=Object.keys(veic).length||null;
+  // viagens da frota própria pelo carregamento; excluídas fora. Coleta de MP é contada à parte
+  r.via=0; r.mp=0; r.mat=0; r.ret=0; r.tv=0; r.nv=0;
+  var chave=('0'+mes).slice(-2)+'/'+ano;
+  (typeof DB!=='undefined'?DB:[]).forEach(function(x){
+    if(!x||x._excluida||x.is_terceiro||GM(x.dt_carg)!==chave) return;
+    var e=Number(x.peso_ent)||0; r.ret+=(Number(x.peso_ret)||0)/1000; if(x.is_coleta_mp){ r.mp++; return; }
+    r.via++; r.mat+=e/1000; if(e>0){ r.tv+=e/1000; r.nv++; }
+  });
+  if(!r.via && !r.mp) r.via=r.mat=r.ret=null;
+  return r;
+}
+function dreBase(ano){
+  var d=_dreDb[ano], ms=[]; d.contas.rec.forEach(function(x,i){ if(x!=null) ms.push(i); });
+  var A=CTRL_MESES.map(function(_,i){ return dreAuto(+ano,i); }), usa=function(k,i){ var o=(d.op[k]||[])[i]; return o!=null?o:(DRE_AUTO.indexOf(k)>=0?A[i][k]:null); };
+  return {d:d, ms:ms, V:dreDerivadas(d.contas,ms), A:A, usa:usa};
+}
+function dreIndicadores(B){
+  var V=B.V, ms=B.ms, col=function(k){ return ms.map(function(i){ return B.usa(k,i); }); }, au=function(k){ return ms.map(function(i){ return B.A[i][k]; }); }, neg=function(k){ return V[k].map(function(x){ return -x; }); };
+  var raz=function(n,dd,f){ f=f||1; var ok=ms.map(function(_,i){ return n[i]!=null&&!!dd[i]; }), v=ms.map(function(_,i){ return ok[i]?f*n[i]/dd[i]:null; }), sn=dreS(n.filter(function(_,i){ return ok[i]; })), sd=dreS(dd.filter(function(_,i){ return ok[i]; })); v.ac=sd?f*sn/sd:null; return v; };
+  var tot=function(v){ v=v.slice(); v.ac=v.some(function(x){ return x!=null; })?dreS(v):null; return v; };
+  var km=col('km'), ton=ms.map(function(i){ var p=['mat','pet','ret','bd'].map(function(k){ return B.usa(k,i); }); return p.some(function(x){ return x==null; })?null:dreS(p); });
+  var custo=V.rol.map(function(x,i){ return x-V.rl[i]; }), lit=au('lit'), kml=au('kml'), aj=function(k,i){ return (B.d.op[k]||[])[ms[i]]!=null; };
+  var T={km:tot(km), cob:au('cob'), ton:tot(ton), via:tot(col('via')), fro:col('fro'), kml:raz(kml.map(function(k,i){ return k==null?null:k*lit[i]; }),lit), pmd:raz(au('gas'),lit), tv:raz(au('tv'),au('nv')),
+    kmf:raz(km, ms.map(function(m,i){ return aj('km',i)||aj('fro',i)?B.usa('fro',m):B.A[m].nKm; })),
+    rkm:raz(V.rol,km), ckm:raz(custo,km), res:raz(V.rl,km), bkm:raz(neg('comb'),km), fkm:raz(neg('mo'),km), vkm:raz(neg('vei'),km),
+    mcp:raz(V.mc,V.rol,100), ebp:raz(V.ebitda,V.rol,100), rlp:raz(V.rl,V.rol,100), fr:raz(neg('mo'),V.rol,100), cr:raz(neg('comb'),V.rol,100), tr:raz(neg('ter'),V.rol,100), pe:V.pe.slice(), fol:V.fol.slice(), ms:raz(V.fol,V.rol,100)};
+  T.cob.ac=null; T.fro.ac=null; // contagem de veículos não se soma entre meses
+  var mc=dreS(V.mc), rol=dreS(V.rol), pe=mc>0?dreS(V.fix)/(mc/rol):null; T.pe.ac=pe; T.fol.ac=pe==null?null:rol-pe; T.ms.ac=pe==null?null:100*(rol-pe)/rol;
+  T.parcial=ms.map(function(m,i){ return !aj('km',i) && B.A[m].cob!=null && B.A[m].cob<DRE_KM_MIN; }); T.toneladas=ton;
+  return T;
+}
+// nome, série, casas, sufixo, melhor (1 sobe, -1 desce, 0 neutro), divisor
+var DRE_IND = [['Eficiência'],['Km rodado','km',0,'',0],['Cobertura do rastreador','cob',0,'%',0],['Toneladas transportadas (frota própria)','ton',0,'',1],['Viagens da frota própria','via',0,'',1],['Veículos em operação','fro',0,'',0],['Km por litro','kml',2,'',1],['Preço médio do diesel (R$/litro)','pmd',2,'',-1],['Toneladas por viagem (entrega)','tv',1,'',1],['Km por veículo','kmf',0,'',1],
+  ['R$ por km'],['Receita por km','rkm',2,'',1],['Custo total por km','ckm',2,'',-1],['Resultado por km','res',2,'',1],['Combustível por km','bkm',2,'',-1],['Folha por km','fkm',2,'',-1],['Veículos por km','vkm',2,'',-1],
+  ['Margens sobre a receita líquida'],['Margem de contribuição','mcp',1,'%',1],['EBITDA','ebp',1,'%',1],['Resultado líquido','rlp',1,'%',1],['Folha','fr',1,'%',-1],['Combustível','cr',1,'%',-1],['Frete de terceiros','tr',1,'%',-1],
+  ['Ponto de equilíbrio (R$ mil)'],['Receita necessária para empatar','pe',0,'',-1,1000],['Folga (receita menos equilíbrio)','fol',0,'',1,1000],['Margem de segurança','ms',1,'%',1]];
+var DRE_KMIND = ['km','kmf','rkm','ckm','res','bkm','fkm','vkm'];
+
+// ── formatação ───────────────────────────────────────────────
+function dreNf(x,d){ return Math.abs(x).toLocaleString('pt-BR',{minimumFractionDigits:d||0,maximumFractionDigits:d||0}); }
+function dreSg(x){ return x<0?'-':''; }
+function drePm(x){ return x>0?'+':x<0?'-':''; }
+function dreRm(x){ return x==null?'–':dreSg(x)+'R$ '+dreNf(x/1000)+' mil'; }
+function dreMil(x){ if(!x) return '–'; var v=x/1000, t=dreNf(v, Math.abs(v)<10?1:0); return x<0?'('+t+')':t; }
+function dreFm(x,c,u,dv){ return x==null?'–':dreSg(x)+dreNf(x/(dv||1),c)+u; }
+function dreBotoes(l, on, fn){ return '<div class="ctrl-bts" role="group">'+l.map(function(b){ return '<button type="button" class="chart-toggle-btn'+(on(b[1])?' active':'')+'" aria-pressed="'+!!on(b[1])+'" onclick="'+fn+'(\''+b[1]+'\')">'+b[0]+'</button>'; }).join('')+'</div>'; }
+function dreVar(T,l,m){
+  var x=T[l[1]][m], y=m?T[l[1]][m-1]:null; if(x==null||y==null) return '<span class="ctrl-nd">–</span>';
+  var z=x-y; if(dreNf(z/(l[5]||1),l[2])===dreNf(0,l[2])) return '<span class="ctrl-nd">igual</span>';
+  return '<span class="'+(!l[4]||!z?'ctrl-nd':z*l[4]>0?'dre-ok':'dre-bad')+'">'+(z>=0?'▲ ':'▼ ')+dreNf(z/(l[5]||1),l[2])+(l[3]?' p.p.':'')+'</span>';
+}
+
+// ── telas ────────────────────────────────────────────────────
+function dreSet(k,v){ _dre[k]=v; dreRender(); }
+function dreSetModo(v){ dreSet('modo',v); } function dreSetBV(v){ dreSet('baseV',v); } function dreSetBH(v){ dreSet('baseH',v); }
+function dreAba(k){ _dre.ab[k]=!_dre.ab[k]; dreRender(); }
+function dreDescartar(){ if(_dre.sujo && !confirm('Há lançamentos não salvos. Sair sem salvar?')) return false; _dre.sujo=false; return true; }
+function dreSetMes(v,el){ if(!dreDescartar()){ el.value=_dre.mes; return; } _dre.mes=+v; dreRender(); }
+function dreSetAno(v,el){ if(!dreDescartar()){ el.value=_dre.ano; return; } _dre.ano=v; _dre.mes=null; dreRender(); }
+function dreCab(sub, acts){ return '<div class="mof-head"><div><div class="mof-h1">'+DRE_TELAS[_dre.tela]+'</div><div class="mof-h2">'+sub+'</div></div><div class="mof-acts">'+(acts||'')+'</div></div>'; }
+function dreRender(){
+  var box=document.getElementById('ctrl-dre'); if(!box) return;
+  if(!ctrlPode()){ box.innerHTML=''; return; }
+  if(_dreEstado!=='ok'){
+    var nova=_dreEstado==='nova';
+    box.innerHTML=dreCab('Controladoria')+(nova||_dreEstado==='trancada'
+      ? '<form class="mof-card dre-cofre" onsubmit="dreSenha(event)"><div class="chart-title">'+(nova?'Crie a senha da DRE':'Informe a senha da DRE')+'</div><p>'+(nova?'Os números ficam criptografados na nuvem e só abrem com esta senha. Guarde-a: sem ela, os lançamentos não podem ser recuperados.':'Pedida uma vez em cada computador.')+'</p>'
+        +'<input type="text" autocomplete="username" value="DRE do Transporte" hidden><label>Senha<input id="dre-s1" type="password" autocomplete="'+(nova?'new-password':'current-password')+'" required></label>'+(nova?'<label>Repita a senha<input id="dre-s2" type="password" autocomplete="new-password" required></label>':'')
+        +'<div><button class="btn-prim" id="dre-sbt" type="submit">'+(nova?'Criar senha':'Abrir')+'</button> <span id="dre-serr" class="mof-err" role="status"></span></div></form>'
+      : '<div class="mof-card ctrl-vazio">'+(_dreEstado==='erro'?'Não foi possível ler os dados da nuvem. Abra a tela de novo em instantes.':'Carregando…')+'</div>');
+    return;
+  }
+  var anos=Object.keys(_dreDb).filter(function(a){ return /^\d{4}$/.test(a) && _dreDb[a].contas.rec.some(function(x){ return x!=null; }); }).sort().reverse();
+  if(!anos.length){ box.innerHTML=dreCab('Controladoria')+'<div class="mof-card ctrl-vazio">Ainda não há DRE carregada.</div>'; return; }
+  if(anos.indexOf(_dre.ano)<0) _dre.ano=anos[0];
+  var B=dreBase(_dre.ano), ms=B.ms.slice(), h=new Date(), lanc=_dre.tela==='lanc';
+  if(lanc){ var ult=+_dre.ano<h.getFullYear()?11:Math.max(ms[ms.length-1],h.getMonth()); ms=[]; for(var i=B.ms[0];i<=ult;i++) ms.push(i); }
+  if(ms.indexOf(_dre.mes)<0) _dre.mes=B.ms[B.ms.length-1];
+  var acts=(anos.length>1?'<select class="ctrl-sel" aria-label="Ano" onchange="dreSetAno(this.value,this)">'+anos.map(function(a){ return '<option'+(a===_dre.ano?' selected':'')+'>'+a+'</option>'; }).join('')+'</select>':'')
+    +(_dre.tela==='dre'?'':'<select class="ctrl-sel" aria-label="Mês" onchange="dreSetMes(this.value,this)">'+ms.map(function(i){ return '<option value="'+i+'"'+(i===_dre.mes?' selected':'')+'>'+CTRL_MESES[i]+'</option>'; }).join('')+'</select>');
+  var per=CTRL_MESES[B.ms[0]].toLowerCase()+' a '+CTRL_MESES[B.ms[B.ms.length-1]].toLowerCase()+' de '+_dre.ano;
+  box.innerHTML=dreCab('Transporte · DRE de '+per+(B.d.em?' · atualizada em '+new Date(B.d.em).toLocaleDateString('pt-BR'):''),acts)
+    +({visao:dreTelaVisao, dre:dreTelaDre, ind:dreTelaInd, lanc:dreTelaLanc})[_dre.tela](B, B.ms.indexOf(_dre.mes), ms);
+  if(_dre.tela==='ind') dreSimular();
+}
+
+function dreTelaVisao(B, m){
+  var V=B.V, T=dreIndicadores(B), n=B.ms.length, nm=function(i){ return CTRL_MESES[B.ms[i]]; }, ant=m?nm(m-1).toLowerCase():'';
+  var dif=function(a){ return m && a[m]!=null && a[m-1]!=null ? a[m]-a[m-1] : null; };
+  var card=function(nome,valor,z,txt,neg,cls){ return '<div class="mof-kpi '+(cls||'')+'"><div class="mof-kl">'+nome+'</div><div class="mof-kv ctrl-kv'+(neg?' dre-bad':'')+'">'+valor+'</div><div class="ctrl-cmp dre-cmp"><div>'+(z==null?'<span class="ctrl-nd">–</span>':'<span class="'+(z>=0?'dre-ok':'dre-bad')+'">'+(z>=0?'▲ ':'▼ ')+txt(z)+'</span>')+'<small>'+(m?'vs. '+ant:'primeiro mês')+'</small></div></div></div>'; };
+  var mil=function(z){ return 'R$ '+dreNf(z/1000)+' mil'; };
+  var h='<div class="mof-kpis dre-kpis">'
+    +card('Resultado líquido',dreRm(V.rl[m]),dif(V.rl),mil,false,'ctrl-tot')
+    +card('Receita líquida',dreRm(V.rol[m]),dif(V.rol),function(z){ return dreNf(100*z/V.rol[m-1],1)+'%'; })
+    +card('Margem contrib.',dreFm(T.mcp[m],1,'%'),dif(T.mcp),function(z){ return dreNf(z,1)+' p.p.'; },T.mcp[m]<0)
+    +card('EBITDA',dreRm(V.ebitda[m]),dif(V.ebitda),mil,V.ebitda[m]<0)
+    +card('Folga s/ equilíbrio',dreRm(V.fol[m]),dif(V.fol),mil,V.fol[m]<0)
+    +card('Resultado por km',T.res[m]==null?'sem km':dreSg(T.res[m])+'R$ '+dreNf(T.res[m],2),dif(T.res),function(z){ return 'R$ '+dreNf(z,2); },T.res[m]<0)+'</div>';
+
+  // Ponte de resultado
+  var P=[['Receita','bruta','rec',1],['Deduções','','ded'],['Combus-','tível','comb'],['Frete de','terceiros','ter'],['Pedágio','','ped'],['Frete','Alello','ale'],['Material e','comissões',null],['Margem','contrib.','mc',1],['Mão de','obra','mo'],['Veículos','','vei'],['Custos','gerais','cgp'],['Adminis-','trativo','adm'],['EBITDA','','ebitda',1],['Deprec. e','tributos','impo'],['Financ. e','não oper.','fnop'],['Resultado','líquido','rl',1]]
+    .map(function(l){ return {a:l[0],b:l[1],v:l[2]?V[l[2]][m]:V.mat[m]+V.com[m],t:l[3]}; }).filter(function(l){ return l.t||l.v; });
+  var ac=0, lo=0, hi=1; P.forEach(function(l){ l.de=l.t?0:ac; ac=l.t?l.v:ac+l.v; l.ate=ac; lo=Math.min(lo,ac); hi=Math.max(hi,ac); });
+  var Y=function(v){ return 28+(hi-v)/(hi-lo)*238; }, st=1088/P.length, bw=Math.min(56,st*.72), g='';
+  P.forEach(function(l,i){
+    var y1=Y(Math.max(l.de,l.ate)), y2=Y(Math.min(l.de,l.ate)), cx=6+(i+.5)*st, cor=l.t?(l.v<0?'#c12121':'#024f2b'):l.v<0?'#d9736b':'#739630';
+    if(i<P.length-1) g+='<line x1="'+(cx+bw/2)+'" x2="'+(cx+st-bw/2)+'" y1="'+Y(l.ate)+'" y2="'+Y(l.ate)+'" stroke="#9aa59d"/>';
+    g+='<rect x="'+(cx-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(2,y2-y1)+'" rx="2" fill="'+cor+'"/>'
+      +'<text x="'+cx+'" y="'+(y1-7)+'" class="dv" fill="'+(l.v<0?'#b91c1c':'#1c1c1c')+'">'+(l.t?dreSg(l.v):drePm(l.v))+dreNf(l.v/1000,Math.abs(l.v)<10000?1:0)+'</text>'
+      +'<text x="'+cx+'" y="292"'+(l.t?' font-weight="800"':'')+'>'+l.a+'</text><text x="'+cx+'" y="307"'+(l.t?' font-weight="800"':'')+'>'+l.b+'</text>'
+      +'<text x="'+cx+'" y="327" fill="#5b6b5f">'+(i?dreSg(l.v)+dreNf(100*l.v/V.rec[m],1)+'%':'100%')+'</text>';
+  });
+  h+='<div class="mof-card"><div class="chart-title">Ponte de resultado: da receita bruta ao resultado líquido (R$ mil)</div><div class="ctrl-gw"><svg viewBox="0 0 1100 340" role="img" aria-label="Ponte de resultado de '+nm(m).toLowerCase()+': EBITDA '+dreRm(V.ebitda[m])+', resultado líquido '+dreRm(V.rl[m])+'"><line x1="6" x2="1094" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#b9c0bb"/>'+g+'</svg></div><div class="ctrl-nota">Percentuais sobre a receita bruta de '+nm(m).toLowerCase()+'.</div></div>';
+
+  // Receita x equilíbrio
+  var top=Math.max.apply(null,V.rol.concat(V.pe.map(function(x){ return x||0; }))), E=function(v){ return 238-v/top*205; }, W=1080/n, bb=Math.min(66,W*.62); g='';
+  V.rol.forEach(function(v,i){
+    var cx=10+(i+.5)*W, p=V.pe[i], y=E(v);
+    g+='<rect x="'+(cx-bb/2)+'" y="'+y+'" width="'+bb+'" height="'+(238-y)+'" rx="3" class="'+(p!=null&&v>=p?'cg':'cr')+'"/><text x="'+cx+'" y="226" class="dv" fill="#fff">'+dreNf(v/1000)+'</text><text x="'+cx+'" y="258"'+(i===m?' font-weight="800"':'')+'>'+nm(i).slice(0,3)+'</text>';
+    if(p!=null) g+='<line x1="'+(cx-bb*.79)+'" x2="'+(cx+bb*.79)+'" y1="'+E(p)+'" y2="'+E(p)+'" stroke="#C9A227" stroke-width="4"/><text x="'+cx+'" y="'+(Math.min(E(p),y)-9)+'" class="dv" fill="#7a5f0f">'+dreNf(p/1000)+'</text>';
+  });
+  h+='<div class="mof-card"><div class="chart-title">Receita x ponto de equilíbrio (R$ mil)</div><div class="ctrl-gw"><svg viewBox="0 0 1100 270" role="img" aria-label="Receita líquida por mês em barras e ponto de equilíbrio em linha"><line x1="10" x2="1090" y1="238" y2="238" stroke="#b9c0bb"/>'+g+'</svg></div>'
+    +'<div class="chart-legend"><span class="leg-item"><span class="leg-dot" style="background:#2e7d32"></span>Receita acima do equilíbrio</span><span class="leg-item"><span class="leg-dot" style="background:#c12121"></span>Receita abaixo</span><span class="leg-item"><span style="width:18px;height:4px;background:#C9A227"></span>Ponto de equilíbrio</span></div></div>';
+
+  // O que mudou + indicadores-chave
+  h+='<div class="dre-duo"><div class="mof-card"><div class="chart-title" style="margin-bottom:12px">O que mudou no resultado (R$ mil)</div>';
+  if(!m) h+='<div class="ctrl-nd" style="padding:20px 0">'+nm(0)+' é o primeiro mês da série.</div>';
+  else {
+    var d=[['Receita','rol'],['Mão de obra','mo'],['Combustível','comb'],['Frete de terceiros','ter'],['Veículos','vei'],['Administrativo','adm'],['Pedágio','ped'],['Outros','outros']].map(function(l){ return [l[0],V[l[1]][m]-V[l[1]][m-1]]; }), mx=Math.max.apply(null,d.map(function(l){ return Math.abs(l[1]); }))||1;
+    h+='<div class="dre-lin"><b>Resultado de '+ant+'</b><b>'+dreSg(V.rl[m-1])+dreNf(V.rl[m-1]/1000)+'</b></div>'+d.map(function(l){ var w=50*Math.abs(l[1])/mx, c=l[1]<0?'dre-bad':'dre-ok'; return '<div class="dre-bar"><span>'+l[0]+'</span><span class="dre-tr"><i class="'+c+'" style="left:'+(l[1]<0?50-w:50)+'%;width:'+w+'%"></i></span><b class="'+c+'">'+drePm(l[1])+dreNf(l[1]/1000)+'</b></div>'; }).join('')
+      +'<div class="dre-lin dre-fim"><b>Resultado de '+nm(m).toLowerCase()+'</b><b class="'+(V.rl[m]<0?'dre-bad':'dre-ok')+'">'+dreSg(V.rl[m])+dreNf(V.rl[m]/1000)+'</b></div>';
+  }
+  var ch=[['kml'],['ckm','Custo total por km (R$)'],['fr','Folha sobre a receita'],['cr','Combustível sobre a receita'],['tr','Frete de terceiros sobre a receita'],['pmd']];
+  h+='</div><div class="mof-card"><div class="chart-title" style="margin-bottom:12px">Indicadores-chave</div><div class="mof-tw"><table class="mof-tbl dre-tbl"><thead><tr><th>Indicador</th><th class="n">Mês</th><th class="n">Anterior</th><th class="n">Variação</th><th class="n">Meta</th></tr></thead><tbody>'
+    +ch.map(function(c){ var l=DRE_IND.filter(function(x){ return x[1]===c[0]; })[0], x=T[l[1]], mt=B.d.metas[l[1]]; return '<tr><td>'+(c[1]||l[0])+'</td><td class="n"><b>'+dreFm(x[m],l[2],l[3])+'</b></td><td class="n">'+dreFm(m?x[m-1]:null,l[2],l[3])+'</td><td class="n"><b>'+dreVar(T,l,m)+'</b></td><td class="n">'+(mt==null?'<span class="ctrl-nd">a definir</span>':'<b class="'+(x[m]==null?'':(x[m]-mt)*l[4]>=0?'dre-ok':'dre-bad')+'">'+dreFm(mt,l[2],l[3])+'</b>')+'</td></tr>'; }).join('')
+    +'</tbody></table></div>'+(T.parcial[m]||(m&&T.parcial[m-1])?'<div class="ctrl-nota">Rastreador incompleto em '+(T.parcial[m]?nm(m).toLowerCase():ant)+': os valores por km ficam maiores que o real.</div>':'')+'</div></div>';
+  return h;
+}
+
+function dreLinhas(V){
+  var R=[], ab=_dre.ab, L=function(k,nome,nv,o){ R.push(Object.assign({k:k,nome:nome,nv:nv},o||{})); };
+  L('rec','(+) Receita Operacional Bruta',0,{g:'rec'});
+  if(ab.rec){ L('aqua','Fretes Aqua',1,{b:'rec'}); L('pet','Fretes Pet',1,{b:'rec'}); L('ret','Fretes Retorno/Terceirizados',1,{b:'rec'}); L('bal','Balança',1,{b:'rec'}); }
+  L('ded','(-) Deduções s/ Vendas',0,{g:'ded'}); if(ab.ded){ L('imp','Impostos s/ Vendas',1); L('dev','Devoluções de Vendas',1); }
+  L('rol','(=) Receita Operacional Líquida',0,{t:1});
+  L('vari','(-) Custos e Despesas Variáveis',0,{g:'vari'});
+  if(ab.vari){ L('mat','Custo do Material Aplicado',1,{b:'ct'}); L('comb','Combustíveis (Caminhões)',1,{b:'ct'}); L('com','Comissões s/ Vendas',1,{b:'ct'}); L('outv','Outros Custos e Desp. Variáveis',1,{b:'ct',g:'outv'});
+    if(ab.outv){ L('ter','Frete pago a terceiros (Extratta)',2); L('ped','Pedágio',2); L('ale','Frete Alello',2); } }
+  L('mc','(=) Margem de Contribuição',0,{t:1,b:'rol'});
+  L('dir','(-) Custos Diretos e Indiretos',0,{g:'dir'}); if(ab.dir){ L('mo','Mão de Obra Direta',1,{b:'ct'}); L('cgp','Custos Gerais de Produção',1,{b:'ct'}); L('vei','Custos com Veículos',1,{b:'ct'}); }
+  L('lb','(=) Lucro Bruto',0,{t:1,b:'rol'});
+  L('adm','(-) Despesas Administrativas',0,{g:'adm'}); if(ab.adm){ L('pad','Despesas com Pessoal (Adm.)',1); L('ger','Despesas Gerais e Administrativas',1); L('coml','Despesas Comerciais',1); L('est','(-) Estorno Despesas Diretoria',1); }
+  L('ebitda','(=) Resultado Operacional (EBITDA)',0,{t:2,b:'rol'});
+  L('dep','(-) Depreciação e Amortização',0,{g:'dep'}); if(ab.dep){ L('dp','Depreciações (Prod.)',1); L('da','Depreciações (Adm.)',1); }
+  L('ebit','(=) Resultado Antes de Juros e Tributos (EBIT)',0,{t:1,b:'rol'});
+  L('tri','(-) Despesas Tributárias',0);
+  L('fin','(-/+) Resultado Financeiro',0,{g:'fin'}); if(ab.fin){ L('rf','Receitas Financeiras',1); L('df','Despesas Financeiras',1); }
+  L('nop','(-/+) Resultado Não Operacional',0,{g:'nop'}); if(ab.nop){ L('orn','Outras Receitas Não Operacionais',1); L('odn','Outras Despesas Não Operacionais',1); }
+  L('lair','(=) Resultado Antes do IRPJ/CSLL',0,{t:1}); L('ir','(-) IRPJ/CSLL',0); L('rl','(=) Resultado Líquido',0,{t:2,b:'rol'});
+  return R.filter(function(l){ return _dre.zer||V[l.k].some(function(x){ return x; }); });
+}
+function dreTelaDre(B){
+  var V=B.V, val=_dre.modo==='val', ver=_dre.modo==='ver', hor=_dre.modo==='hor', td=function(t,c){ return '<td class="n '+(c||'')+'">'+t+'</td>'; }, pc=function(x){ return x?dreSg(x)+dreNf(x,1)+'%':'–'; };
+  var tx={rec:'% s/ receita bruta',ct:'% s/ custo total',rol:'% s/ receita líquida'}, corpo='';
+  dreLinhas(V).forEach(function(l){
+    var v=V[l.k], ac=dreS(v), cls='dre-n'+l.nv+(l.t?' dre-t'+l.t:''), neg=function(x){ return l.t&&x<0?'dre-bad':''; }, c;
+    if(val) c=v.concat(ac).map(function(x){ return td(dreMil(x),neg(x)); }).join('');
+    else if(ver){ var X=V[_dre.baseV]; c=v.map(function(x,i){ return 100*x/X[i]; }).concat(100*ac/dreS(X)).map(function(x){ return td(pc(x),neg(x)); }).join(''); }
+    else c=v.map(function(x,i){
+      var y=_dre.baseH==='ant'?(i?v[i-1]:null):(i>2?(v[i-1]+v[i-2]+v[i-3])/3:null); if(y==null||(!x&&!y)) return td('–','ctrl-nd');
+      var z=x-y, p=100*(Math.abs(x)-Math.abs(y))/Math.abs(y||1), vira=!y||x*y<0||(l.t&&(x<0||y<0))||Math.abs(p)>300, forte=Math.abs(z)>20000&&(vira||Math.abs(p)>=15);
+      return td(vira?drePm(z)+dreNf(z/1000,Math.abs(z)<10000?1:0)+' mil':drePm(p)+dreNf(p,1)+'%', forte?(z>=0?'dre-ok dre-fok':'dre-bad dre-fbad'):'ctrl-nd');
+    }).join('');
+    corpo+='<tr class="'+cls+'"><th scope="row">'+(l.g?'<button type="button" class="dre-ab" aria-expanded="'+!!_dre.ab[l.g]+'" onclick="dreAba(\''+l.g+'\')"><i>'+(_dre.ab[l.g]?'▾':'▸')+'</i>'+l.nome+'</button>':'<span>'+l.nome+'</span>')+'</th>'+c+'</tr>';
+    if(val&&l.b){ var D=V[l.b], s=l.b==='ct'?-1:1; corpo+='<tr class="'+cls+' dre-pc"><th scope="row"><span>'+tx[l.b]+'</span></th>'+v.map(function(x,i){ return 100*s*x/D[i]; }).concat(100*s*ac/dreS(D)).map(function(x){ return td(pc(x)); }).join('')+'</tr>'; }
+  });
+  var sub=ver?dreBotoes([['Sobre a receita líquida','rol'],['Sobre o custo total','ct']],function(k){ return _dre.baseV===k; },'dreSetBV'):hor?dreBotoes([['Contra o mês anterior','ant'],['Contra a média de 3 meses','m3']],function(k){ return _dre.baseH===k; },'dreSetBH'):'<div class="ctrl-bts"><button type="button" class="chart-toggle-btn'+(_dre.zer?' active':'')+'" aria-pressed="'+_dre.zer+'" onclick="dreSet(\'zer\',!_dre.zer)">Mostrar contas zeradas</button></div>';
+  return '<div class="mof-card"><div class="ctrl-gh" style="margin-bottom:12px">'+dreBotoes([['Valores e %','val'],['Análise vertical','ver'],['Análise horizontal','hor']],function(k){ return _dre.modo===k; },'dreSetModo')+sub+'</div><div class="mof-tw dre-tw"><table class="mof-tbl dre-tbl dre-dre"><thead><tr><th>'+(val?'Em R$ mil':ver?tx[_dre.baseV].replace('s/','da').replace('da custo','do custo'):'Variação')+'</th>'
+    +B.ms.map(function(i){ return '<th class="n">'+CTRL_MESES[i].slice(0,3)+'</th>'; }).join('')+(hor?'':'<th class="n">Acum.</th>')+'</tr></thead><tbody>'+corpo+'</tbody></table></div><div class="ctrl-nota">'
+    +(hor?'Verde ajudou o resultado, vermelho prejudicou. Só ganha cor o que variou 15% ou mais e acima de R$ 20 mil. Em linhas com prejuízo ou base muito pequena, mostra a diferença em R$ mil.':'Valores entre parênteses são negativos. Fretes Aqua: receita total menos Pet, Retorno e Balança.')+'</div></div>';
+}
+
+function dreTelaInd(B, m){
+  var T=dreIndicadores(B), n=B.ms.length, parc=T.parcial.some(function(x){ return x; });
+  var h='<div class="mof-card"><div class="mof-tw dre-tw"><table class="mof-tbl dre-tbl dre-ind"><thead><tr><th>Indicador</th>'+B.ms.map(function(i){ return '<th class="n">'+CTRL_MESES[i].slice(0,3)+(B.d.st[i]==='F'?'':'*')+'</th>'; }).join('')+'<th class="n">Acum.</th><th class="n">Variação</th><th class="n">Meta</th></tr></thead><tbody>'
+    +DRE_IND.map(function(l){
+      if(l.length===1) return '<tr class="dre-t2"><th scope="rowgroup" colspan="'+(n+4)+'"><span>'+l[0]+'</span></th></tr>';
+      var v=T[l[1]], k=DRE_KMIND.indexOf(l[1])>=0, mt=B.d.metas[l[1]];
+      return '<tr><th scope="row"><span>'+l[0]+'</span></th>'+v.map(function(x,i){ var t=k&&T.parcial[i]||(l[1]==='cob'&&T.parcial[i]); return '<td class="n'+(i===m?' dre-sel':'')+(t?' dre-parc':x<0?' dre-bad':'')+'"'+(t?' title="Rastreador incompleto neste mês"':'')+'>'+(x==null&&l[1]==='ton'?'<button type="button" class="dre-lk" onclick="dreIrLancar('+B.ms[i]+')">lançar</button>':dreFm(x,l[2],l[3],l[5]))+'</td>'; }).join('')
+        +'<td class="n"><b>'+dreFm(v.ac,l[2],l[3],l[5])+'</b></td><td class="n"><b>'+dreVar(T,l,m)+'</b></td><td class="n">'+(l[4]&&l[1]!=='cob'?'<input class="dre-meta" inputmode="decimal" aria-label="Meta: '+l[0]+'" placeholder="definir" value="'+(mt==null?'':dreSg(mt)+dreNf(mt/(l[5]||1),l[2]))+'" onchange="dreMeta(\''+l[1]+'\',this,'+(l[5]||1)+')">':'')+'</td></tr>';
+    }).join('')+'</tbody></table></div><div class="ctrl-nota">* Mês ainda em projeção. Variação: mês selecionado sobre o anterior.'+(parc?' <span class="dre-parc">Em laranja:</span> faltam placas no relatório do rastreador, então o km está menor e os valores por km estão maiores que o real.':'')+'</div></div>';
+  h+='<div class="mof-card"><div class="chart-title" style="margin-bottom:12px">Simulador: e se eu reduzir? ('+CTRL_MESES[B.ms[m]].toLowerCase()+')</div><div class="dre-duo"><div>'
+    +[['comb','Combustível'],['outv','Outros variáveis'],['mo','Mão de obra'],['vei','Veículos'],['adm','Administrativo']].map(function(l){ return '<label class="dre-sim"><span>'+l[0+1]+'</span><input type="range" min="0" max="20" value="'+_dre.cut[l[0]]+'" oninput="_dre.cut.'+l[0]+'=+this.value;dreSimular()"><b id="dre-p-'+l[0]+'"></b><b class="dre-ok" id="dre-e-'+l[0]+'"></b></label>'; }).join('')
+    +'</div><div class="dre-simr" id="dre-simr"></div></div></div>';
+  return h;
+}
+function dreSimular(){
+  var ct=_dreDb[_dre.ano].contas, V=dreDerivadas(ct,[_dre.mes]), m=0, c=_dre.cut, e={}, eco=0; Object.keys(c).forEach(function(k){ e[k]=-V[k][m]*c[k]/100; eco+=e[k]; document.getElementById('dre-p-'+k).textContent=c[k]+'%'; document.getElementById('dre-e-'+k).textContent=drePm(e[k])+dreNf(e[k]/1000)+' mil'; });
+  var mc=V.mc[m]+e.comb+e.outv, fx=V.fix[m]-e.mo-e.vei-e.adm, pe=mc>0?fx/(mc/V.rol[m]):null, rl=V.rl[m]+eco;
+  document.getElementById('dre-simr').innerHTML=[['Economia no mês',eco,1],['Novo resultado líquido',rl,1],['Novo ponto de equilíbrio',pe],['Nova folga',pe==null?null:V.rol[m]-pe,1]].map(function(r){ return '<div><span>'+r[0]+'</span><b class="'+(r[2]?(r[1]<0?'dre-bad':'dre-ok'):'')+'">'+dreRm(r[1])+'</b></div>'; }).join('');
+}
+function dreLer(t){ t=String(t||'').replace(/[%\sR$]/g,''); if(!t) return null; var x=Number(/,/.test(t)?t.replace(/\./g,'').replace(',','.'):/^-?\d{1,3}(\.\d{3})+$/.test(t)?t.replace(/\./g,''):t); return isFinite(x)?x:NaN; }
+function dreMeta(k, el, dv){
+  var x=dreLer(el.value), ano=_dre.ano; if(isNaN(x)&&x!==null){ toast('Meta inválida','error'); return; }
+  dreGravar(function(d){ if(x===null) delete d[ano].metas[k]; else d[ano].metas[k]=x*dv; },'meta de indicador').then(function(){ toast('Meta salva'); dreRender(); }).catch(function(e){ toast(e.message,'error'); });
+}
+function dreIrLancar(mes){ _dre.mes=mes; selectModule('controladoria','ctrl-lanc'); }
+
+function dreTelaLanc(B, _m, ms){
+  var i=_dre.mes, a=B.A[i], op=B.d.op, st=_dre.st&&_dre.sujo?_dre.st:B.d.st[i]; _dre.st=st;
+  var f=function(x,c){ return x==null?'':dreSg(x)+x.toLocaleString('pt-BR',{maximumFractionDigits:c}).replace('-',''); };
+  var campo=function(k,nome,c){ var au=DRE_AUTO.indexOf(k)>=0, v=op[k][i]; return '<label class="dre-cp"><span>'+nome+'</span><input type="text" inputmode="decimal" data-k="'+k+'" value="'+f(v,3)+'" placeholder="'+(au&&a[k]!=null?f(a[k],c):'lançar')+'"'+(au?' class="dre-au"':'')+' oninput="dreSujo()"></label>'; };
+  var calc=function(n,v){ return '<div class="dre-cp dre-ca"><span>'+n+'</span><b>'+v+'</b></div>'; };
+  var pos=B.ms.indexOf(i), T=dreIndicadores(B), dif=pos>=0&&a.gas?a.gas+a.ar+B.V.comb[pos]:null;
+  var h='<div class="mof-card"><div class="ctrl-gh" style="margin-bottom:14px"><div class="chart-title">Dados operacionais de '+CTRL_MESES[i].toLowerCase()+'</div>'+dreBotoes([['Fechado','F'],['Projeção','P']],function(k){ return st===k; },'dreSt')+'</div><div class="dre-tri">'
+    +'<fieldset><legend>Frota</legend>'+campo('km','Km rodado',0)+campo('via','Número de viagens',0)+campo('fro','Veículos em operação',0)+calc('Coletas de MP (à parte)',f(a.mp,0)||'–')+calc('Cobertura do rastreador',dreFm(a.cob,0,'%'))+'</fieldset>'
+    +'<fieldset><legend>Toneladas</legend>'+campo('mat','Matriz (P.A.)',1)+campo('ret','Frete Retorno e MP',1)+campo('pet','Frete Pet',1)+campo('bd','Bom Despacho (P.A.)',1)+campo('ter','Terceirizado',1)+campo('ven','Toneladas vendidas',1)+(pos>=0?calc('Total da frota própria',T.toneladas[pos]==null?'–':dreNf(T.toneladas[pos],1)):'')+'</fieldset>'
+    +'<fieldset><legend>Diesel (vem do Abastecimento)</legend>'+calc('Litros, interno',dreNf(a.li))+calc('Preço por litro, interno',a.li?'R$ '+dreNf(a.vi/a.li,2):'–')+calc('Litros, externo',dreNf(a.le))+calc('Preço por litro, externo',a.le?'R$ '+dreNf(a.ve/a.le,2):'–')+calc('Km por litro',dreFm(a.kml,2,''))+calc('Diferença para o DRE',dif==null?'–':drePm(dif)+dreNf(dif/1000)+' mil')+'</fieldset></div>'
+    +'<div class="dre-sv"><button type="button" class="btn-prim" id="dre-bsv" onclick="dreSalvar()">Salvar lançamento</button><span id="dre-av" role="status">'+(_dre.sujo?'Alterações não salvas':'Em cinza: vem da plataforma. Digite só se precisar corrigir; apague para voltar ao automático.')+'</span></div></div>';
+  var man=DRE_OP.filter(function(k){ return DRE_AUTO.indexOf(k)<0; });
+  return h+'<div class="mof-card"><div class="chart-title" style="margin-bottom:12px">Situação dos meses</div><div class="mof-tw"><table class="mof-tbl dre-tbl"><thead><tr><th>Mês</th><th class="n">Campos manuais</th><th class="n">Rastreador</th><th class="n">DRE</th><th class="n">Status</th></tr></thead><tbody>'
+    +ms.map(function(x){ var c=B.A[x].cob, q=man.filter(function(k){ return op[k][x]!=null; }).length; return '<tr><td>'+CTRL_MESES[x]+'</td><td class="n">'+q+' de '+man.length+'</td><td class="n '+(op.km[x]!=null?'':c==null||c<DRE_KM_MIN?'dre-parc':'')+'">'+(op.km[x]!=null?'Corrigido à mão':c==null?'Sem km':c<DRE_KM_MIN?'Incompleto ('+dreNf(c)+'%)':'Completo')+'</td><td class="n">'+(B.ms.indexOf(x)>=0?'Carregada':'<span class="ctrl-nd">Pendente</span>')+'</td><td class="n"><b class="'+(B.d.st[x]==='F'?'dre-ok':'dre-parc')+'">'+(B.d.st[x]==='F'?'Fechado':'Projeção')+'</b></td></tr>'; }).join('')+'</tbody></table></div></div>';
+}
+function dreSujo(){ _dre.sujo=true; var e=document.getElementById('dre-av'); if(e) e.textContent='Alterações não salvas'; }
+function dreSt(v){ // muda o status sem redesenhar, para não perder o que foi digitado
+  _dre.st=v; dreSujo(); document.querySelectorAll('#ctrl-dre .ctrl-gh .chart-toggle-btn').forEach(function(b){ var on=(b.textContent==='Fechado')===(v==='F'); b.classList.toggle('active',on); b.setAttribute('aria-pressed',on); });
+}
+function dreSalvar(){
+  var v={}, ruim=null, ano=_dre.ano, mes=_dre.mes, st=_dre.st;
+  document.querySelectorAll('#ctrl-dre input[data-k]').forEach(function(e){ var x=dreLer(e.value); if(x!==null&&(isNaN(x)||x<0)) ruim=ruim||e; v[e.dataset.k]=x; });
+  if(ruim){ toast('Confira o valor em "'+ruim.previousSibling.textContent+'"','error'); ruim.focus(); return; }
+  var b=document.getElementById('dre-bsv'); b.disabled=true;
+  return dreLancar(ano, mes, v, st).then(function(){ _dre.sujo=false; toast('Lançamento de '+CTRL_MESES[mes].toLowerCase()+' salvo'); dreRender(); }).catch(function(e){ b.disabled=false; toast(e.message,'error'); });
+}
+function dreLancar(ano, mes, v, st){ return dreGravar(function(d){ var r=d[ano]; Object.keys(v).forEach(function(k){ if(DRE_OP.indexOf(k)<0) throw new Error('Campo inválido: '+k); r.op[k][mes]=v[k]; }); if(st) r.st[mes]=st; }, 'lançamentos de '+CTRL_MESES[mes]+'/'+ano); }
+
+// Redesenha quando chega dado novo da nuvem, sem atrapalhar quem está digitando
+var _dreT=null;
+function dreOnSync(){
+  var b=document.getElementById('ctrl-dre'); if(_dreEstado!=='ok'||!b||b.offsetParent===null) return;
+  clearTimeout(_dreT); _dreT=setTimeout(function(){ if(!_dre.sujo && b.offsetParent!==null && !b.contains(document.activeElement)) dreRender(); },600);
+}
+function ctrlTela(module){
+  var t=(module||'').replace('ctrl-',''), dre=!!DRE_TELAS[t], a=document.getElementById('ctrl-frota'), b=document.getElementById('ctrl-dre');
+  a.style.display=dre?'none':''; b.style.display=dre?'':'none';
+  if(!dre) return ctrlAbrir();
+  _dre.tela=t; dreAbrir();
+}
+
+// ════════════════════════════════════════════════════════════════
+// (24/12) FECHAMENTO DO KM DO MÊS PELO vFLEETS (rotina automática do início do mês)
+// Fonte única: Boletim Diário do Veículo (soma da distância no mês). Grava em raguife_perf_km_mensal_v1, a mesma base da importação manual.
+// Regras: só veículos do cadastro, sem frota leve; placa antiga e Mercosul são o mesmo veículo e ficam na grafia do cadastro;
+// inclui quem falta, atualiza diferença acima de 50 km e nunca apaga. Valor inteiro já gravado = ajuste manual: é mantido e avisado.
+// linhas = [[placa, km, uo], …]. Sem opts.aplicar===true nada é gravado: devolve a prévia. opts.forcar = placas que podem trocar ajuste manual.
+// ════════════════════════════════════════════════════════════════
+function kmFecharMes(ano, mes, linhas, opts){
+  opts=opts||{}; ano=+ano; mes=+mes;
+  var hoje=new Date(), fim=new Date(ano, mes, 1);
+  if(!(ano>=2026&&ano<2100&&mes>=1&&mes<=12)) throw new Error('Mês inválido');
+  if(fim>hoje) throw new Error('O mês '+mes+'/'+ano+' ainda não fechou');
+  if(typeof DB_FROTA==='undefined'||!DB_FROTA.length) throw new Error('Cadastro da frota ainda não carregou');
+  var soma={}, r={incluidos:[], atualizados:[], mantidos:[], semCadastro:[], semLeitura:[], iguais:0, antes:0, depois:0, gravado:false};
+  (linhas||[]).forEach(function(l){
+    var km=Number(l[1]); if(!isFinite(km)||km<0||km>40000) throw new Error('Km inválido para '+l[0]);
+    if(/FROTA LEVE/i.test(l[2]||'')||km<1) return;
+    var f=kmdFrotaInfo(kmdPlaca(l[0])); if(!f){ r.semCadastro.push(kmdPlaca(l[0])); return; }
+    var p=kmdPlaca(f.id||f.cavalo); soma[p]=soma[p]||{km:0,cat:f.tipo||''}; soma[p].km+=km;
+  });
+  if(!opts.parcial && Object.keys(soma).length<40) throw new Error('Só '+Object.keys(soma).length+' veículos na leitura; o esperado é mais de 40. Nada foi gravado.');
+  var base=perfKmMensalLoad(), chave=ano+'_'+mes, M=base[chave]||(base[chave]={}), graf={};
+  Object.keys(M).forEach(function(p){ graf[placaMercosul(p)]=p; r.antes+=M[p].km||0; });
+  Object.keys(soma).sort().forEach(function(p){
+    var k=graf[placaMercosul(p)], v=Math.round(soma[p].km*100)/100, a=k?M[k].km:null;
+    if(!(a>0)){ M[k||p]={km:v, cat:(k&&M[k].cat)||soma[p].cat}; r.incluidos.push([k||p,v]); return; }
+    if(Math.abs(v-a)<=50){ r.iguais++; return; }
+    if(a===Math.round(a) && (opts.forcar||[]).indexOf(p)<0){ r.mantidos.push([k,a,v]); return; }
+    M[k].km=v; r.atualizados.push([k,a,v]);
+  });
+  Object.keys(M).forEach(function(p){ r.depois+=M[p].km||0; if(!opts.parcial&&!soma[kmdPlacaCad(p)]) r.semLeitura.push(p); });
+  if(opts.aplicar!==true || !(r.incluidos.length+r.atualizados.length)) return r;
+  if(window.FB_SYNC && FB_SYNC._lockAtivaParaOutros && FB_SYNC._lockAtivaParaOutros()) throw new Error('Sistema em manutenção por outro usuário. Nada foi gravado.');
+  perfKmMensalSave(base);
+  if(!(perfKmMensalLoad()[chave]||{})[(r.incluidos[0]||r.atualizados[0])[0]]) throw new Error('O navegador não conseguiu gravar o km.');
+  r.incluidos.concat(r.atualizados).forEach(function(x){ perfKmOficialMes(chave)[x[0]]=M[x[0]]; });
+  try{ var log=perfImportLogLoad(); log.unshift({dt_import:new Date().toISOString(), dt_ref:ano+'-'+('0'+mes).slice(-2), arquivo:'vFleets (fechamento automático)', total:r.incluidos.length+r.atualizados.length, tipo:'mensal', divergencias:r.mantidos.length, puladas:r.semCadastro.length}); perfImportLogSave(log.slice(0,100)); }catch(e){}
+  try{ if(typeof frotaDashInit==='function') frotaDashInit._cache=null; }catch(e){}
+  r.gravado=true; return r;
 }
 </script>
 </body>
