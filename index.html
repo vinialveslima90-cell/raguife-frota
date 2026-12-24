@@ -44751,6 +44751,16 @@ function kmFecharMes(ano, mes, linhas, opts){
 .rg-cv{position:relative;width:100%}
 .rg-cv>canvas{max-height:none!important}
 @media(max-width:1100px){[style*="grid-template-columns:1fr 1fr"]:has(canvas){grid-template-columns:1fr!important}}
+/* Frete Frota: filtros em uma linha só */
+@media(min-width:1150px){
+#modpanel-frete-frota .filterbar{flex-wrap:nowrap;gap:10px;padding:9px 14px}
+#modpanel-frete-frota .filterbar .f-group{gap:6px;flex:1 1 0;min-width:0}
+#modpanel-frete-frota .filterbar .f-group:nth-child(3){flex-grow:1.25}
+#modpanel-frete-frota .filterbar .f-label{font-size:10px;letter-spacing:.3px}
+#modpanel-frete-frota .filterbar .f-select{flex:1;width:0;min-width:58px;padding:6px 8px}
+#modpanel-frete-frota .filterbar .f-sep{display:none}
+#modpanel-frete-frota .filterbar .btn-reset{flex:none;padding:6px 10px}
+}
 </style>
 <script>
 // ════════════════════════════════════════════════════════════════
