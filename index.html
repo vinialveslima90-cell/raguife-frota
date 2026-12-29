@@ -209,7 +209,7 @@ if(location.protocol!=='file:'){
   // verificável (evita a ambiguidade que já causou confusão: build parada há
   // semanas enquanto o código mudava por baixo, sem nenhum jeito de confirmar
   // qual versão estava rodando de fato).
-  var RAGUIFE_BUILD_LOCAL = '2026-12-24T1045';
+  var RAGUIFE_BUILD_LOCAL = '2026-12-29T0800';
   window.RAGUIFE_BUILD_LOCAL = RAGUIFE_BUILD_LOCAL;
 
   var FB = {
@@ -470,13 +470,33 @@ if(location.protocol!=='file:'){
           // vezes" relatado). Agora, toda vez que a conexão volta (não na primeira
           // vez, que já é coberta pelo pull inicial), força um novo pull completo —
           // rede de segurança explícita, em vez de confiar só no replay do SDK.
-          if(estaOnline && FB._jaEsteveOnline===false){
-            try{ FB._pullAll(); }catch(e){ console.warn('[FB Sync] Re-pull ao reconectar falhou:', e.message); }
+          // (29/12) Quedas curtas do canal (o Firebase reconecta sozinho em poucos segundos e
+          // reenvia o que ficou pendente) faziam o selo piscar Offline/Sincronizado e ainda
+          // disparavam um pull completo da base a cada volta (~1,5 s de tela travada, o que
+          // por sua vez favorecia nova queda). Agora: o re-pull só acontece se a conexão
+          // ficou fora por mais de 30 s; e o selo só muda para Offline se a queda durar
+          // mais de 20 s ou se o navegador estiver sem rede de verdade (navigator.onLine).
+          var _agora = Date.now();
+          if(!estaOnline){
+            if(FB._caiuEm==null) FB._caiuEm = _agora;
+          } else {
+            var _fora = FB._caiuEm!=null ? _agora-FB._caiuEm : 0;
+            if(FB._jaEsteveOnline===false && _fora>30000){
+              try{ FB._pullAll(); }catch(e){ console.warn('[FB Sync] Re-pull ao reconectar falhou:', e.message); }
+            }
+            if(FB._caiuEm!=null){ FB._quedas=(FB._quedas||0)+1; console.info('[FB Sync] reconectado após '+Math.round(_fora/1000)+' s fora (queda nº '+FB._quedas+' nesta sessão)'); }
+            FB._caiuEm = null;
           }
           FB._jaEsteveOnline = estaOnline;
           FB.online = estaOnline;
           FB._updateBadge();
+          if(!estaOnline){
+            clearTimeout(FB._tmBadge);
+            FB._tmBadge = setTimeout(function(){ FB._updateBadge(); }, 20500);
+          }
         });
+        window.addEventListener('offline', function(){ FB._updateBadge(); });
+        window.addEventListener('online', function(){ FB._updateBadge(); });
         FB._createBadge();
       }catch(e){
         console.warn('[FB Sync] Init falhou — modo somente local', e.message);
@@ -616,7 +636,15 @@ if(location.protocol!=='file:'){
     _updateBadge:function(){
       var el = FB._statusEl;
       if(!el) return;
-      var _st = (FB.ready && FB.online) ? ['ok','Sincronizado'] : ((FB.ready && !FB.online) ? ['off','Offline'] : ['','Conectando…']);
+      // (29/12) Queda curta (< 20 s, com rede no navegador) não troca o selo: o Firebase
+      // reconecta sozinho e as gravações ficam na fila até voltar.
+      var _semRede = (typeof navigator!=='undefined' && navigator.onLine===false);
+      var _quedaCurta = FB.ready && !FB.online && !_semRede && FB._caiuEm!=null && (Date.now()-FB._caiuEm)<20000 && FB._jaFoiSincronizado;
+      // Na abertura, antes da primeira conexão, mostra "Conectando…" (e não Offline).
+      var _abrindo = !FB.online && !_semRede && !FB._jaFoiSincronizado && performance.now()<30000;
+      if(_abrindo && !FB._tmAbertura) FB._tmAbertura = setTimeout(function(){ FB._updateBadge(); }, Math.max(500, 30500-performance.now()));
+      var _st = (FB.ready && (FB.online || _quedaCurta)) ? ['ok','Sincronizado'] : ((FB.ready && !FB.online && !_abrindo) ? ['off','Offline'] : ['','Conectando…']);
+      if(FB.ready && FB.online) FB._jaFoiSincronizado = true;
       el.className = 'hdr-status '+_st[0];
       el.innerHTML = '<span class="hdr-dot"></span>'+_st[1];
       var _ib = FB._infoBase;
@@ -672,6 +700,7 @@ if(location.protocol!=='file:'){
         }
         FB._pulledKeys[key] = true;
         FB._resolveEarlyWrite(key, remote);
+        if(key==='raguife_jornada_v1') setTimeout(function(){ FB._jornadaCurar(); }, 4000);
       }).catch(function(e){
         console.warn('[FB Sync] Pull falhou', key, e.message);
         // Mesmo com falha, libera gravações em espera (senão travam para sempre)
@@ -715,6 +744,7 @@ if(location.protocol!=='file:'){
       if(key===VIAGENS_KEY){ return FB._pushViagensPorRegistro(value); }
       if(key===PESSOAS_KEY){ return FB._pushPessoasPorRegistro(value); }
       if(key===FROTA_KEY){ return FB._pushFrotaPorRegistro(value); }
+      if(key==='raguife_jornada_v1' && value!==null && !FB._lockAtivaParaOutros()){ return FB._pushJornada(value); }
       // Trava de manutenção: se outra pessoa estiver com o sistema bloqueado
       // (ex: fazendo limpeza de duplicidade), nenhuma gravação de terceiros sobe
       // pra nuvem enquanto isso — evita exatamente a colisão que reverteu a
@@ -1615,6 +1645,16 @@ if(location.protocol!=='file:'){
           // "menor" que o local. Isso fecha a brecha por onde uma cópia antiga
           // (aba esquecida aberta noutro PC) conseguia reintroduzir duplicatas
           // silenciosamente, mesmo sem disparar a proteção de "redução suspeita".
+          // (29/12) Jornada: o que chega da nuvem é UNIDO com o que está neste navegador
+          // (nunca substitui), e se este navegador tiver algo que a nuvem não tem, reenvia.
+          if(key==='raguife_jornada_v1'){
+            var mj = atual ? FB._mergeJornada(atual, remote.data) : remote.data;
+            if(mj==null) mj = remote.data;
+            gravarLocal(key, mj); setKnownTs(key, ts);
+            if(atual && mj!==remote.data && FB._mergeJornada(remote.data, mj)!==remote.data){ var cj=FB._contarItens(mj), cr=FB._contarItens(remote.data); if(cj!=null && cr!=null && cj>cr) FB._pushJornada(mj); }
+            FB._notifyUpdate(key);
+            return;
+          }
           FB._filtrarLapides(key, remote.data).then(function(dadoFiltrado){
             var remoteData = dadoFiltrado;
             var remoteCount = remoteData ? contarItens(remoteData) : null;
@@ -1750,17 +1790,28 @@ if(location.protocol!=='file:'){
         return JSON.stringify(out);
       }catch(e){ return null; }
     },
+    // (29/12) Mesclagem da Jornada à prova de cópia velha. Cada dia importado leva a hora da
+    // importação (_em): entre duas versões do mesmo dia vence a importação mais nova (antes vencia
+    // "quem tinha mais linhas", e uma aba desatualizada conseguia apagar dias recém-lançados ao
+    // salvar). Dia removido de propósito vira registro em "removidos" (data → hora) e só some se
+    // a remoção for mais nova que a importação. Nunca perde um dia que exista em um dos lados.
+    _jornadaVence:function(x, y){ // x substitui y?
+      if(!y) return true; if(!x) return false;
+      var ex = +x._em||0, ey = +y._em||0;
+      if(ex!==ey) return ex>ey;
+      return (x.jornadaRows||[]).length >= (y.jornadaRows||[]).length;
+    },
     _mergeJornada:function(localRaw, remoteRaw){
       try{
-        var local = JSON.parse(localRaw), remoto = JSON.parse(remoteRaw);
+        var local = (typeof localRaw==='string'?JSON.parse(localRaw):localRaw)||{}, remoto = (typeof remoteRaw==='string'?JSON.parse(remoteRaw):remoteRaw)||{};
+        var rem = {};
+        [remoto.removidos||{}, local.removidos||{}].forEach(function(R){ Object.keys(R).forEach(function(d){ rem[d] = Math.max(rem[d]||0, +R[d]||0); }); });
         var porData = {};
-        (remoto.dias||[]).forEach(function(d){ porData[d.data] = d; });
-        (local.dias||[]).forEach(function(d){
-          var existente = porData[d.data];
-          var linhasNovo = (d.jornadaRows||[]).length;
-          var linhasExistente = existente ? (existente.jornadaRows||[]).length : -1;
-          if(!existente || linhasNovo >= linhasExistente) porData[d.data] = d;
+        (remoto.dias||[]).concat(local.dias||[]).forEach(function(d){
+          if(!d || !d.data) return;
+          if(FB._jornadaVence(d, porData[d.data])) porData[d.data] = d;
         });
+        Object.keys(porData).forEach(function(k){ if(rem[k] && rem[k] >= (+porData[k]._em||0)) delete porData[k]; });
         var out = { dias: Object.keys(porData).sort().map(function(k){ return porData[k]; }) };
         var rhOut = {};
         Object.keys(remoto.rhDados||{}).forEach(function(nome){ rhOut[nome] = Object.assign({}, remoto.rhDados[nome]); });
@@ -1771,8 +1822,88 @@ if(location.protocol!=='file:'){
         out.rhDados = rhOut;
         out.motivos = Object.assign({}, remoto.motivos||{}, local.motivos||{});
         out.casosStatus = Object.assign({}, remoto.casosStatus||{}, local.casosStatus||{});
+        out.removidos = rem;
         return JSON.stringify(out);
       }catch(e){ return null; }
+    },
+    // (29/12) Envio da Jornada SEMPRE por transação: lê o que está na nuvem e grava a união
+    // (nunca sobrescreve às cegas). Se outra pessoa gravou no mesmo instante, o Firebase refaz
+    // a união com o dado novo antes de gravar.
+    _pushJornada:function(value){
+      var key = 'raguife_jornada_v1', ref = firebase.database().ref('sync/'+fbSafeKey(key)), ts = Date.now(), final = null;
+      if(FB._versaoDesatualizada){ console.error('[Jornada] Envio bloqueado: versão antiga do sistema nesta aba. Recarregue (Ctrl+Shift+R).'); return; }
+      ref.transaction(function(cur){
+        var merged = cur && cur.data ? FB._mergeJornada(value, cur.data) : value;
+        if(merged==null) return; // não conseguiu unir: aborta sem gravar nada
+        final = merged;
+        return { data: merged, _ts: ts, _by: FB.uid||'anon' };
+      }, function(err, ok, snap){
+        if(err || !ok){ console.warn('[Jornada] Envio não concluído', err&&err.message); FB._pending[key] = value; return; }
+        var v = snap && snap.val(); var gravado = v && v.data ? v.data : final;
+        setKnownTs(key, (v&&v._ts)||ts);
+        gravarLocal(key, gravado);
+        if(gravado!==value) FB._jornadaRecarregarTela();
+        FB._jornadaCurar();
+      }, false);
+    },
+    _jornadaRecarregarTela:function(){
+      try{
+        if(typeof jornCarregarStorage==='function') jornCarregarStorage();
+        var p = document.getElementById('tab-jornada');
+        if(p && p.classList.contains('active')){ if(typeof jornRecalcular==='function') jornRecalcular(); if(typeof jornRenderTabAtiva==='function') jornRenderTabAtiva(); }
+        if(typeof ESC_CACHE!=='undefined') ESC_CACHE = null;
+      }catch(e){ console.warn('[Jornada] atualização da tela falhou:', e.message); }
+    },
+    // (29/12) Cópia de segurança por dia: cada importação (e cada remoção) também é gravada em
+    // sync/raguife_jornada_dias/<data>, com um índice leve em sync/raguife_jornada_idx. Mesmo que
+    // uma versão antiga do sistema, aberta em outro computador, sobrescreva a base inteira, o
+    // próximo navegador atualizado que abrir a plataforma repõe sozinho os dias que sumiram.
+    jornadaGravarDia:function(dia, removido){
+      try{
+        if(typeof firebase==='undefined' || !FB.ready || !dia || !dia.data) return;
+        var em = +dia._em || Date.now(), por = FB._lockNomeAtual ? FB._lockNomeAtual() : '';
+        var upd = {};
+        upd['raguife_jornada_dias/'+dia.data] = removido ? { removido:true, _em:em, por:por } : { dia: JSON.stringify(dia), _em:em, por:por, n:(dia.jornadaRows||[]).length };
+        upd['raguife_jornada_idx/'+dia.data] = { _em:em, removido:!!removido, n: removido?0:(dia.jornadaRows||[]).length };
+        firebase.database().ref('sync').update(upd).catch(function(e){ console.warn('[Jornada] cópia do dia falhou:', e.message); });
+        FB.registrarLog(removido?'Jornada: dia removido':'Jornada: dia importado', dia.data+(removido?'':' · '+(dia.jornadaRows||[]).length+' motoristas'));
+      }catch(e){ console.warn('[Jornada] cópia do dia falhou:', e.message); }
+    },
+    _jornadaCurar:function(){
+      if(FB._jornCurando || typeof firebase==='undefined' || !FB.ready) return;
+      FB._jornCurando = true;
+      var db = firebase.database();
+      Promise.all([db.ref('sync/raguife_jornada_idx').once('value'), db.ref('sync/raguife_jornada_v1').once('value')]).then(function(r){
+        var idx = r[0].val()||{}, cur = r[1].val(), base = {};
+        try{ base = cur && cur.data ? JSON.parse(cur.data) : {}; }catch(e){ base = {}; }
+        var porData = {}; (base.dias||[]).forEach(function(d){ if(d&&d.data) porData[d.data] = d; });
+        var rem = base.removidos||{}, faltam = [], semCopia = [];
+        Object.keys(idx).forEach(function(d){
+          var i = idx[d]||{}, b = porData[d];
+          if(i.removido){ if(b && (+b._em||0) < i._em && (+rem[d]||0) < i._em) faltam.push(d); }
+          else if(!b || (+b._em||0) < i._em) faltam.push(d);
+        });
+        Object.keys(porData).forEach(function(d){ if(!idx[d]) semCopia.push(porData[d]); });
+        // Dias que ainda não têm cópia individual (base antiga): cria a cópia agora, sem mudar nada na base.
+        if(semCopia.length){
+          var upd = {};
+          semCopia.forEach(function(dia){ var em = +dia._em||1; upd['raguife_jornada_dias/'+dia.data] = { dia: JSON.stringify(dia), _em:em, por:'cópia inicial', n:(dia.jornadaRows||[]).length }; upd['raguife_jornada_idx/'+dia.data] = { _em:em, removido:false, n:(dia.jornadaRows||[]).length }; });
+          db.ref('sync').update(upd).catch(function(e){ console.warn('[Jornada] cópia inicial falhou:', e.message); });
+        }
+        if(!faltam.length){ FB._jornCurando = false; return; }
+        return Promise.all(faltam.map(function(d){ return db.ref('sync/raguife_jornada_dias/'+d).once('value'); })).then(function(snaps){
+          var patch = { dias: [], removidos: {} };
+          snaps.forEach(function(sn, k){
+            var v = sn.val(); if(!v) return;
+            if(v.removido) patch.removidos[faltam[k]] = v._em;
+            else { try{ var dia = JSON.parse(v.dia); dia._em = dia._em || v._em; patch.dias.push(dia); }catch(e){} }
+          });
+          console.warn('[Jornada] Repondo '+faltam.length+' dia(s) que tinham sumido da base: '+faltam.join(', '));
+          FB.registrarLog('Jornada: dias repostos automaticamente', faltam.join(', '));
+          FB._jornCurando = false;
+          FB._pushJornada(JSON.stringify(patch));
+        });
+      }).catch(function(e){ FB._jornCurando = false; console.warn('[Jornada] verificação falhou:', e.message); });
     },
     _mergeValues:function(localRaw, remoteRaw){
       try{
@@ -30174,6 +30305,8 @@ let JORN_MOTORISTAS = {};
 let JORN_PROCESSADO = false;
 
 let JORN_CASOS_STATUS = {};
+// (29/12) Dias removidos de propósito (data → hora da remoção): impede que uma cópia antiga traga o dia de volta.
+let JORN_REMOVIDOS = {};
 
 // CORREÇÃO: unidade nascia 'MATRIZ' no estado, mas o <select> Célula na tela
 // abre em "Todas" (value=""). Isso fazia o sistema filtrar só Matriz por baixo
@@ -31179,7 +31312,7 @@ function jornSalvarStorage(){
   // problema que as viagens tiveram com a base de fábrica.
   var _diasReais = (typeof JORN_SEED_DIAS!=='undefined' && JORN_SEED_DIAS.length)
     ? JORN_DIAS.filter(function(d){ return JORN_SEED_DIAS.indexOf(d)===-1; }) : JORN_DIAS;
-  var payloadObj = { dias: _diasReais, rhDados: JORN_RH_DADOS, motivos: JORN_MOTIVOS, casosStatus: JORN_CASOS_STATUS };
+  var payloadObj = { dias: _diasReais, rhDados: JORN_RH_DADOS, motivos: JORN_MOTIVOS, casosStatus: JORN_CASOS_STATUS, removidos: JORN_REMOVIDOS };
   var fullPayload = JSON.stringify(payloadObj);
   // CORREÇÃO (22/09): a causa raiz do dia 18/09 (e de qualquer outro que
   // sumir do mesmo jeito) era o armazenamento local do navegador ficando sem
@@ -31227,6 +31360,7 @@ function jornCarregarStorage(){
     if(obj.rhDados) JORN_RH_DADOS = obj.rhDados;
     if(obj.motivos) JORN_MOTIVOS = obj.motivos;
     if(obj.casosStatus) JORN_CASOS_STATUS = obj.casosStatus;
+    if(obj.removidos) JORN_REMOVIDOS = obj.removidos;
     return !!(obj.dias && obj.dias.length);
   }catch(e){ console.warn('[jornCarregarStorage] erro:', e.message); return false; }
 }
@@ -31294,8 +31428,10 @@ function jornDetectarEImportar(){
         var kmMap = jornParseKmXlsx(readerK._buf);
         var tipo = jornClassifyDate(det.dataISO);
         var idx = JORN_DIAS.findIndex(function(d){ return d.data===det.dataISO; });
-        var entrada = {data:det.dataISO, tipo:tipo, jornadaRows:jornadaRows, kmMap:kmMap};
+        var entrada = {data:det.dataISO, tipo:tipo, jornadaRows:jornadaRows, kmMap:kmMap, _em:Date.now(), _por:(window.FB_SYNC&&window.FB_SYNC._lockNomeAtual?window.FB_SYNC._lockNomeAtual():'')};
         if(idx>=0) JORN_DIAS[idx] = entrada; else JORN_DIAS.push(entrada);
+        if(JORN_REMOVIDOS[det.dataISO]) delete JORN_REMOVIDOS[det.dataISO];
+        if(window.FB_SYNC && typeof window.FB_SYNC.jornadaGravarDia==='function') window.FB_SYNC.jornadaGravarDia(entrada);
         jornLog((idx>=0?'Dia atualizado':'Dia importado')+': '+jornFmtDataCurta(det.dataISO)+' ('+jornTipoLabel(tipo)+') — '+jornadaRows.length+' motoristas.', false);
         document.getElementById('jorn-inp-jornada').value='';
         document.getElementById('jorn-inp-km').value='';
@@ -31376,7 +31512,13 @@ function jornCarregarExemplo(){
 }
 function jornRemoverDia(idx){
   if(!confirm('Remover esse dia da base de Jornada?')) return;
+  var _diaRem = JORN_DIAS[idx];
   JORN_DIAS.splice(idx,1);
+  if(_diaRem && _diaRem.data){
+    var _emRem = Math.max(Date.now(), (+_diaRem._em||0)+1);
+    JORN_REMOVIDOS[_diaRem.data] = _emRem;
+    if(window.FB_SYNC && typeof window.FB_SYNC.jornadaGravarDia==='function') window.FB_SYNC.jornadaGravarDia({data:_diaRem.data, _em:_emRem}, true);
+  }
   jornPosImportacao();
 }
 // ── ANÁLISE DIÁRIA ───────────────────────────────────────────
@@ -34861,6 +35003,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   // CORREÇÃO CRÍTICA: mesma espera pela busca real na nuvem, mesmo motivo.
   (function(){
     var FLAG = 'raguife_fix_desligados_lote1_v1';
+    // (29/12) DESATIVADA. Esta correção rodava de novo em todo navegador novo e marcava como
+    // DESLIGADO quem estivesse com uma dessas placas NAQUELE momento — ou seja, o motorista
+    // atual do caminhão (foi assim que o Rafael Diniz, da QPY8A58, sumiu da Escala e Folgas).
+    // Os desligamentos daquele lote já estão gravados na nuvem; não há mais nada a corrigir aqui.
+    return;
     if(localStorage.getItem(FLAG)) return;
     function aplicar(){
       try{
